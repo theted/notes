@@ -2,6 +2,10 @@
 
 A simple note-taking app.
 
+![The notes list: a greeting, the search bar, and note cards with a trip plan, a code snippet and a reading list](docs/screenshot.webp)
+
+![An open note with headings, a list and a table, under the row of "Remix as" voice chips](docs/screenshot-note.webp)
+
 ### Features
 
 - Lightning‑fast search: case‑insensitive fuzzy search across title and content, with a looser fallback that surfaces near‑matches when results are scarce.
