@@ -46,6 +46,8 @@ export class NoteModel extends Model<
   declare title: string;
   declare content: string;
   declare user_id: number;
+  // Text from before the first remix, so a remix never destroys it; null when never remixed
+  declare original_content: CreationOptional<string | null>;
   declare created_at: CreationOptional<string>;
   declare updated_at: CreationOptional<string>;
 }
@@ -56,6 +58,7 @@ NoteModel.init(
     title: { type: DataTypes.TEXT, allowNull: false },
     content: { type: DataTypes.TEXT, allowNull: false },
     user_id: { type: DataTypes.INTEGER, allowNull: false },
+    original_content: { type: DataTypes.TEXT, allowNull: true, defaultValue: null },
     created_at: {
       type: DataTypes.TEXT,
       allowNull: false,
@@ -103,8 +106,16 @@ NoteModel.beforeUpdate((note) => {
   note.updated_at = new Date().toISOString();
 });
 
+// There's no migration system and sync() never alters existing tables, so add columns by hand
+export const ensureColumns = async (db: Sequelize = sequelize) => {
+  const [cols] = await db.query('PRAGMA table_info(notes)');
+  const has = (cols as { name: string }[]).some((c) => c.name === 'original_content');
+  if (!has) await db.query('ALTER TABLE notes ADD COLUMN original_content TEXT');
+};
+
 export const initDb = async () => {
   await sequelize.sync();
+  await ensureColumns();
 
   // Ensure default user exists for backwards-compat with existing env PASSWORD
   const DEFAULT_PASSWORD = process.env.PASSWORD || 'changeme';

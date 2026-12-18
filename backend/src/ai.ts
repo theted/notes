@@ -43,8 +43,13 @@ export const listPersonas = (): string[] => {
   }
 };
 
+// Persona names come from the request body, so only plain file names inside personasDir qualify
+const PERSONA_NAME = /^[A-Za-z0-9_-]+$/;
+
 export const loadPersona = (name: string): string | null => {
-  const file = path.join(personasDir, `${name}.md`);
+  if (!PERSONA_NAME.test(name)) return null;
+  const file = path.resolve(personasDir, `${name}.md`);
+  if (path.dirname(file) !== personasDir) return null;
   try {
     return fs.readFileSync(file, 'utf8');
   } catch {
@@ -167,3 +172,32 @@ export const probeOpenAI = async (): Promise<{
   }
   return { ok: false, error: errors.join(' | ') };
 };
+
+// /api/ai/health spends OpenAI credit, so one probe result (even a failure) is reused for a while
+// and concurrent callers share the call in flight.
+export const PROBE_CACHE_MS = Number(process.env.AI_HEALTH_CACHE_MS ?? 5 * 60 * 1000);
+
+type ProbeResult = Awaited<ReturnType<typeof probeOpenAI>>;
+
+export const createCachedProbe = (
+  probe: () => Promise<ProbeResult>,
+  ttlMs: number,
+  now: () => number = Date.now,
+) => {
+  let cached: { at: number; result: ProbeResult } | null = null;
+  let inFlight: Promise<ProbeResult> | null = null;
+  return (): Promise<ProbeResult> => {
+    if (cached && now() - cached.at < ttlMs) return Promise.resolve(cached.result);
+    inFlight ??= probe()
+      .then((result) => {
+        cached = { at: now(), result };
+        return result;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
+  };
+};
+
+export const probeOpenAICached = createCachedProbe(probeOpenAI, PROBE_CACHE_MS);
