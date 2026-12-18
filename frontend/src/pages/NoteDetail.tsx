@@ -7,6 +7,8 @@ import {
   remixNote,
   fetchPersonas,
   RemixLimitError,
+  restoreOriginal,
+  isUnauthorized,
   type Note,
 } from '../api';
 import type { NoteListItem } from '../api';
@@ -49,7 +51,6 @@ const NoteDetail = () => {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [originalContent, setOriginalContent] = useState<string | null>(null);
   const [voiceId, setVoiceId] = useState(PLAIN.id);
   const [error] = useState<string | null>(null);
   const { logout } = useAuth();
@@ -82,16 +83,42 @@ const NoteDetail = () => {
       queryClient.setQueryData(['note', noteId], n);
       queryClient.invalidateQueries({ queryKey: ['notes'] });
     },
-    onError: () => {
-      alert('Update failed. You may need to login again.');
-      logout();
-      navigate('/login');
+    // Only a real 401 means signed out. Anything else keeps the editor and its text, and the
+    // inline "Couldn't save" message offers a retry.
+    onError: (e) => {
+      if (isUnauthorized(e)) {
+        logout();
+        navigate('/login');
+      }
     },
   });
 
   const onSave = async () => {
-    await updateMutation.mutateAsync();
+    try {
+      await updateMutation.mutateAsync();
+    } catch {
+      // shown inline via updateMutation.isError
+    }
   };
+
+  // Unsaved edits: anything that would drop them asks first
+  const dirty = editing && !!note && (title !== note.title || content !== note.content);
+  const confirmDiscard = () => !dirty || confirm('Discard your unsaved changes?');
+  const leaveEditing = () => {
+    if (!confirmDiscard()) return;
+    updateMutation.reset();
+    setEditing(false);
+  };
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteNote(noteId),
@@ -117,9 +144,16 @@ const NoteDetail = () => {
       ctx?.prevLists.forEach(([key, list]) =>
         queryClient.setQueryData<NoteListItem[]>(key as unknown as readonly [string, string], list),
       );
-      alert('Delete failed. You may need to login again.');
-      logout();
-      navigate('/login');
+      if (isUnauthorized(_e)) {
+        logout();
+        navigate('/login');
+      } else {
+        toast.show({
+          title: "Couldn't delete this note",
+          description: 'Nothing was deleted. Try again in a moment.',
+          duration: 4000,
+        });
+      }
     },
     onSuccess: async () => {
       navigate('/');
@@ -158,7 +192,7 @@ const NoteDetail = () => {
       // Esc to exit edit (back to detail) or from detail back to list
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (editing) setEditing(false);
+        if (editing) leaveEditing();
         else navigate('/');
         return;
       }
@@ -181,7 +215,7 @@ const NoteDetail = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editing, note, navigate, onDelete]);
+  }, [editing, note, navigate, onDelete, dirty]);
 
   // Keyboard up/down navigation among edit controls
   const editOrder = [editTitleRef, editContentRef, saveRef, cancelRef] as const;
@@ -243,9 +277,7 @@ const NoteDetail = () => {
 
   const remixMutation = useMutation({
     mutationFn: (p: string) => remixNote(noteId, p),
-    onMutate: () => ({ before: note?.content ?? '' }),
-    onSuccess: ({ note: n, remaining }, _p, ctx) => {
-      setOriginalContent((prev) => prev ?? ctx?.before ?? null);
+    onSuccess: ({ note: n, remaining }) => {
       queryClient.setQueryData(['note', noteId], n);
       queryClient.invalidateQueries({ queryKey: ['notes'] });
       // Only speak up when the daily allowance is nearly gone
@@ -273,16 +305,16 @@ const NoteDetail = () => {
   const isRemixing = remixMutation.isPending;
 
   const onUndo = async () => {
-    if (originalContent == null || !note) return;
-    // restore on server and cache
-    const restored = await updateNote(noteId, note.title, originalContent);
+    if (!note?.originalContent) return;
+    // The server keeps the pre-remix text, so this also works after a reload
+    const restored = await restoreOriginal(noteId);
     queryClient.setQueryData(['note', noteId], restored);
     queryClient.invalidateQueries({ queryKey: ['notes'] });
-    setOriginalContent(null);
   };
 
   const pickVoice = (id: string) => {
-    if (id === voiceId) return;
+    // After a reload the voice resets to Original, but the note may still be a remix
+    if (id === voiceId && !(id === PLAIN.id && note?.originalContent)) return;
     const prev = voiceId;
     setVoiceId(id);
     if (id === PLAIN.id)
@@ -304,7 +336,13 @@ const NoteDetail = () => {
     <>
       <TopBar
         left={
-          <Link to="/" className="text-gray-300 hover:text-white transition">
+          <Link
+            to="/"
+            onClick={(e) => {
+              if (!confirmDiscard()) e.preventDefault();
+            }}
+            className="text-gray-300 hover:text-white transition"
+          >
             ← Back
           </Link>
         }
@@ -336,6 +374,7 @@ const NoteDetail = () => {
               variant="ghost"
               size="sm"
               onClick={() => {
+                if (!confirmDiscard()) return;
                 logout();
                 navigate('/login');
               }}
@@ -435,6 +474,14 @@ const NoteDetail = () => {
                   rows={14}
                 />
               </motion.div>
+              {updateMutation.isError && !isUnauthorized(updateMutation.error) && (
+                <p role="alert" className="mt-3 text-sm text-red-300">
+                  Couldn't save. Your text is still here.{' '}
+                  <button type="button" className="underline hover:text-white" onClick={onSave}>
+                    Retry
+                  </button>
+                </p>
+              )}
               <div className="mt-3 flex gap-2">
                 <motion.div {...buttonHoverTap}>
                   <Button
@@ -457,7 +504,7 @@ const NoteDetail = () => {
                   <Button
                     ref={cancelRef}
                     variant="ghost"
-                    onClick={() => setEditing(false)}
+                    onClick={leaveEditing}
                     onKeyDown={(e) => {
                       if (e.key === 'ArrowDown') {
                         e.preventDefault();

@@ -5,6 +5,7 @@ const rowToNote = (row: NoteModel): Note => ({
   id: row.id,
   title: row.title,
   content: row.content,
+  originalContent: row.original_content ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -40,6 +41,33 @@ export const updateNote = async (
   if (!row) return null;
   row.title = input.title;
   row.content = input.content;
+  await row.save();
+  return rowToNote(row);
+};
+
+// Stores a remix result, keeping the text from before the first remix (later remixes keep it)
+export const remixNoteContent = async (
+  id: number,
+  remixed: string,
+  userId: number,
+): Promise<Note | null> => {
+  const row = await NoteModel.findOne({ where: { id, user_id: userId } });
+  if (!row) return null;
+  row.original_content = row.original_content ?? row.content;
+  row.content = remixed;
+  await row.save();
+  return rowToNote(row);
+};
+
+// Swaps content and original_content in one save, so restoring never destroys anything (hand
+// edits made after a remix end up in original_content) and doing it again swaps back.
+// Null if there's nothing to restore
+export const restoreOriginal = async (id: number, userId: number): Promise<Note | null> => {
+  const row = await NoteModel.findOne({ where: { id, user_id: userId } });
+  if (!row || row.original_content == null) return null;
+  const previous = row.content;
+  row.content = row.original_content;
+  row.original_content = previous;
   await row.save();
   return rowToNote(row);
 };

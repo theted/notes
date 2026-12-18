@@ -13,7 +13,8 @@ import BlurWords from '../components/BlurWords';
 import SearchBar from '../components/SearchBar';
 import NotesList from '../components/NotesList';
 import useDebounce from '../hooks/useDebounce';
-import { createNote, fetchNotes, type NoteListItem } from '../api';
+import { createNote, fetchNotes, isUnauthorized, type NoteListItem } from '../api';
+import { useToast } from '../components/ui/toast';
 import { useAuth } from '../auth/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
@@ -40,6 +41,7 @@ const Home = () => {
   const debounced = useDebounce(query, 200);
   const [error] = useState<string | null>(null);
   const { logout } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -100,11 +102,19 @@ const Home = () => {
       queryClient.setQueryData<NoteListItem[]>(key, [optimistic, ...previous]);
       return { key, previous } as { key: readonly [string, string]; previous: NoteListItem[] };
     },
-    onError: (_err, _vars, ctx) => {
+    onError: (err, _vars, ctx) => {
       if (ctx) queryClient.setQueryData(ctx.key, ctx.previous);
-      alert('Create failed. You may need to login again.');
-      logout();
-      navigate('/login');
+      // Only a real 401 means signed out; anything else keeps the typed text so it can be retried
+      if (isUnauthorized(err)) {
+        logout();
+        navigate('/login');
+      } else {
+        toast.show({
+          title: "Couldn't create the note",
+          description: 'Your text is still here. Try again.',
+          duration: 5000,
+        });
+      }
     },
     onSuccess: async () => {
       setTitle('');
