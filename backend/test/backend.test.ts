@@ -79,10 +79,22 @@ describe('remix keeps the original', () => {
     const restored = await call('POST', `/api/notes/${id}/restore-original`);
     assert.equal(restored.status, 200);
     assert.equal(restored.json.content, 'first text');
-    assert.equal(restored.json.originalContent, null);
+    assert.equal(restored.json.originalContent, 'remix two');
+  });
 
-    const again = await call('POST', `/api/notes/${id}/restore-original`);
-    assert.equal(again.status, 409);
+  it('restore swaps, so hand edits made after a remix are not lost', async () => {
+    const created = await call('POST', '/api/notes', { title: 'T', content: 'before' });
+    const id = created.json.id as number;
+    const uid = (await call('GET', '/api/auth')).json.userId as number;
+    assert.equal((await call('POST', `/api/notes/${id}/restore-original`)).status, 409);
+    await notes.remixNoteContent(id, 'remixed', uid);
+    await call('PUT', `/api/notes/${id}`, { title: 'T', content: 'my edit' });
+    const r1 = await call('POST', `/api/notes/${id}/restore-original`);
+    assert.equal(r1.json.content, 'before');
+    assert.equal(r1.json.originalContent, 'my edit');
+    const r2 = await call('POST', `/api/notes/${id}/restore-original`);
+    assert.equal(r2.json.content, 'my edit');
+    assert.equal(r2.json.originalContent, 'before');
   });
 });
 
