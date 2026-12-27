@@ -7,14 +7,30 @@
     "frontend"
   ],
   "scripts": {
-    "dev:backend": "npm --prefix backend run dev",
-    "dev:frontend": "npm --prefix frontend run dev",
-    "build": "npm --prefix backend run build && npm --prefix frontend run build",
-    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test": "npm test --workspaces --if-present",
+    "lock": "npm install --package-lock-only && cd backend && npm install --package-lock-only --workspaces=false && cd ../frontend && npm install --package-lock-only --workspaces=false"
   },
   "devDependencies": {
-    "prettier": "^3.3.3"
-  }
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript-eslint": "^8.77.0"
+  },
+  "overrides": {
+    "sequelize": {
+      "uuid": "^11.1.1"
+    },
+    "tar": "^8.2.2"
+  },
+  "allowScripts": {
+    "sqlite3": true,
+    "esbuild": true
+  },
+  "type": "module"
 }

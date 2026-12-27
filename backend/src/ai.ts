@@ -11,6 +11,9 @@ import {
   PROBE_OK_PATTERN,
   REMIX_USER_INSTRUCTION,
   BASE_PROMPT,
+  REMIX_MAX_TOKENS,
+  REMIX_DEADLINE_MS,
+  OPENAI_TIMEOUT_MS,
 } from './constants.js';
 
 // Derived paths and caches
@@ -27,7 +30,8 @@ const cleanRemix = (s: string): string => {
 
 const getModelCandidates = (): string[] => {
   const fromEnv = process.env['OPENAI_MODEL']?.trim();
-  const base = [...(fromEnv ? [fromEnv] : []), ...DEFAULT_MODEL_CANDIDATES];
+  // The model that last worked goes first
+  const base = [cachedModel, fromEnv, ...DEFAULT_MODEL_CANDIDATES].filter((m) => !!m) as string[];
   return Array.from(new Set(base));
 };
 
@@ -59,21 +63,29 @@ export const loadPersona = (name: string): string | null => {
 
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 
+const createClient = (apiKey: string): OpenAI =>
+  new OpenAI({ apiKey, timeout: OPENAI_TIMEOUT_MS, maxRetries: 1 });
+
 // Shared wrapper for chat.completions.create
-const runChatCompletion = (
+const runChatCompletion = async (
   client: OpenAI,
   model: string,
   messages: Message[],
-  options?: { temperature?: number; maxTokens?: number },
-) => {
-  const payload: any = {
+  options: { temperature: number; maxTokens: number },
+): Promise<{ text: string; cutOff: boolean }> => {
+  const res = await client.chat.completions.create({
     model,
     messages,
-  };
-  if (options?.temperature != null) payload.temperature = options.temperature;
-  if (options?.maxTokens != null) payload.max_tokens = options.maxTokens;
-  return client.chat.completions.create(payload);
+    temperature: options.temperature,
+    max_tokens: options.maxTokens,
+  });
+  const choice = res.choices[0];
+  return { text: choice?.message.content ?? '', cutOff: choice?.finish_reason === 'length' };
 };
+
+// Errors that another model would only repeat: a bad key, or no credit left
+const isFinal = (e: unknown): boolean =>
+  e instanceof OpenAI.APIError && (e.status === 401 || e.code === 'insufficient_quota');
 
 const buildRemixMessages = (personaPrompt: string, content: string): Message[] => [
   { role: 'system', content: BASE_PROMPT },
@@ -90,52 +102,31 @@ export const remixContent = async (content: string, persona: string): Promise<st
   const prompt = loadPersona(persona);
   if (!prompt) throw new Error('Persona not found');
 
-  const client = new OpenAI({ apiKey });
-
+  const client = createClient(apiKey);
+  const deadline = Date.now() + REMIX_DEADLINE_MS;
   const errors: string[] = [];
-  // Try cached working model first
-  if (cachedModel) {
-    try {
-      const res = await runChatCompletion(
-        client,
-        cachedModel,
-        buildRemixMessages(prompt, content),
-        { temperature: REMIX_TEMPERATURE },
-      );
-      const text = res.choices?.[0]?.message?.content ?? '';
-      if (text) {
-        const cleaned = cleanRemix(text);
-        return cleaned;
-      }
-      errors.push(`Cached model ${cachedModel} returned empty content.`);
-    } catch (e) {
-      errors.push(
-        `Cached model ${cachedModel} failed: ${e instanceof Error ? e.message : String(e)}`,
-      );
-      cachedModel = null; // drop cache and continue
-    }
-  }
   for (const model of getModelCandidates()) {
+    if (Date.now() + OPENAI_TIMEOUT_MS / 2 > deadline) break;
     try {
-      const res = await runChatCompletion(client, model, buildRemixMessages(prompt, content), {
-        temperature: REMIX_TEMPERATURE,
-      });
-      const text = res.choices?.[0]?.message?.content ?? '';
-      if (text) {
+      const { text, cutOff } = await runChatCompletion(
+        client,
+        model,
+        buildRemixMessages(prompt, content),
+        { temperature: REMIX_TEMPERATURE, maxTokens: REMIX_MAX_TOKENS },
+      );
+      if (text && !cutOff) {
         cachedModel = model; // remember working model
-        const cleaned = cleanRemix(text);
-        return cleaned;
+        return cleanRemix(text);
       }
-      errors.push(`Model ${model} returned empty content.`);
+      // Saving a cut-off answer would drop the end of the note
+      errors.push(`Model ${model} returned ${text ? 'a cut-off answer' : 'empty content'}.`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      errors.push(`Model ${model} failed: ${msg}`);
-      continue;
+      errors.push(`Model ${model} failed: ${e instanceof Error ? e.message : String(e)}`);
+      if (model === cachedModel) cachedModel = null;
+      if (isFinal(e)) break;
     }
   }
-  throw new Error(
-    `All models failed. Tried: ${getModelCandidates().join(', ')}. Details: ${errors.join(' | ')}`,
-  );
+  throw new Error(`No model answered. Details: ${errors.join(' | ')}`);
 };
 
 export const probeOpenAI = async (): Promise<{
@@ -146,11 +137,11 @@ export const probeOpenAI = async (): Promise<{
 }> => {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return { ok: false, error: `Missing OPENAI_API_KEY` };
-  const client = new OpenAI({ apiKey });
+  const client = createClient(apiKey);
   const errors: string[] = [];
   for (const model of getModelCandidates()) {
     try {
-      const res = await runChatCompletion(
+      const { text } = await runChatCompletion(
         client,
         model,
         [
@@ -160,7 +151,6 @@ export const probeOpenAI = async (): Promise<{
         ],
         { temperature: PROBE_TEMPERATURE, maxTokens: PROBE_MAX_TOKENS },
       );
-      const text = res.choices?.[0]?.message?.content ?? '';
       if (PROBE_OK_PATTERN.test(text)) {
         cachedModel = model;
         return { ok: true, model, sample: text };

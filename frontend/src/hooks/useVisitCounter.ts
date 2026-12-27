@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 
 const PIXEL = 'https://visits.sundbergsolutions.se/v.gif?s=notes';
@@ -11,8 +11,9 @@ const useVisitCounter = () => {
   const { pathname } = useLocation();
   const { isAuthed } = useAuth();
   const isFirstView = useRef(true);
-  // RequireAuth sends signed-out visitors on to /login at once; count only the page they land on
-  const redirecting = !isAuthed && pathname !== '/login';
+  // Book sends signed-out visitors on to /login at once, and signed-in ones away from it; count
+  // only the page they land on
+  const redirecting = isAuthed === (pathname === '/login');
 
   useEffect(() => {
     if (redirecting) return;

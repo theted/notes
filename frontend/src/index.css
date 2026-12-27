@@ -1,60 +1,341 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css';
+@import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
 
-/* Smooth font rendering */
-html {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/*
+ * A notebook: a petrol cloth cover that stays the same, and a page that is paper by day and dark by
+ * night. The highlighter has one job, marking what you searched for, so nothing else is yellow.
+ * light-dark() follows color-scheme: the system's, or what the theme button sets as data-theme.
+ */
+:root {
+  color-scheme: light dark;
+
+  --cloth: light-dark(#14454f, #143c45);
+  --cloth-deep: light-dark(#0f3841, #0f323a);
+  --cloth-spine: light-dark(#0b2d35, #0b282f);
+  --cloth-ink: #eef5f5;
+  --cloth-soft: #a9c8cc;
+  --cloth-line: rgb(255 255 255 / 0.14);
+
+  --page: light-dark(#fbfdfd, #0f1c21);
+  --page-sunk: light-dark(#eef4f5, #17282e);
+  --ink: light-dark(#13262c, #dfe9ea);
+  --ink-soft: light-dark(#4d636a, #96abb0);
+  --line: light-dark(#d5e0e3, #263b42);
+  --petrol: light-dark(#0b6070, #7fd0dc);
+  --danger: light-dark(#a8261c, #ff9d90);
+
+  --marker: light-dark(#ffe14a, #ecd04a);
+  --marker-ink: #13262c;
+}
+/* Rules and not an inline style: the build turns light-dark() into variables that follow these */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 
-/* Global radial gradient backdrop */
-body {
-  position: relative;
+@theme inline {
+  --color-cloth: var(--cloth);
+  --color-cloth-deep: var(--cloth-deep);
+  --color-cloth-spine: var(--cloth-spine);
+  --color-cloth-ink: var(--cloth-ink);
+  --color-cloth-soft: var(--cloth-soft);
+  --color-cloth-line: var(--cloth-line);
+  --color-page: var(--page);
+  --color-sunk: var(--page-sunk);
+  --color-ink: var(--ink);
+  --color-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-petrol: var(--petrol);
+  --color-danger: var(--danger);
+  --color-marker: var(--marker);
+  --color-marker-ink: var(--marker-ink);
+
+  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
+
+  /* Below this the list and the note take turns; from here on they lie side by side */
+  --breakpoint-open: 56rem;
+  --breakpoint-wide: 82rem;
+
+  --animate-appear: appear 180ms ease-out both;
+  --animate-settle: settle 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Deep, dark blue-green radial glow anchored near bottom */
-body::before {
-  content: '';
-  position: fixed;
-  left: 50%;
-  top: 90%;
-  transform: translate(-50%, -50%);
-  width: 160vmax;
-  height: 140vmax;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0;
-  /* Core glow */
-  background: radial-gradient(
-      60% 45% at 50% 50%,
-      rgba(12, 72, 78, 0.28) 0%,
-      rgba(7, 44, 52, 0.20) 35%,
-      rgba(4, 24, 32, 0.12) 60%,
-      rgba(2, 12, 18, 0.08) 75%,
-      rgba(0, 0, 0, 0) 100%
-    );
-  filter: blur(0px);
-  animation: bg-fade-in 600ms ease-out 80ms forwards;
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
-/* Keep browser-autofilled fields dark: the transition holds off Chrome's autofill background */
-input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #f3f4f6;
-  caret-color: #f3f4f6;
-  transition: background-color 600000s 0s, color 600000s 0s;
+/* A rewritten text comes into focus */
+@keyframes settle {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
 }
 
-/* Ensure app layers above the gradient */
-#root {
-  position: relative;
-  z-index: 1;
+@layer base {
+  html {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--petrol) 28%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--petrol);
+    outline-offset: 2px;
+  }
+  .on-cloth :focus-visible {
+    outline-color: var(--cloth-ink);
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: inherit;
+    opacity: 0.7;
+  }
+  mark {
+    background: var(--marker);
+    color: var(--marker-ink);
+    border-radius: 2px;
+    /* A marker overshoots the letters a little */
+    box-shadow:
+      -0.08em 0 0 var(--marker),
+      0.08em 0 0 var(--marker);
+  }
+  ::highlight(found) {
+    background-color: var(--marker);
+    color: var(--marker-ink);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      animation-delay: 0ms !important;
+      transition-duration: 1ms !important;
+      transition-delay: 0ms !important;
+    }
+  }
 }
 
-/* Background fade-in animation on initial load */
-@keyframes bg-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+@layer components {
+  /* The page's one measure and type size, shared by reading and writing so that switching between
+     the two leaves the text where it is */
+  .sheet {
+    font-size: 1.0625rem;
+    line-height: 1.75rem;
+  }
+  @media (width >= 56rem) {
+    .sheet {
+      font-size: 1.125rem;
+      line-height: 1.875rem;
+    }
+  }
+
+  .prose {
+    overflow-wrap: anywhere;
+  }
+  .prose :is(p, ul, ol, blockquote, hr) {
+    margin-top: 1lh;
+  }
+  .prose div:is(.code, .table) {
+    margin-top: 1lh;
+  }
+  .prose :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 1.6em;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+    /* Clear of the bar at the top when the outline jumps here */
+    scroll-margin-top: 5rem;
+  }
+  .prose :is(h1, h2, h3, h4, h5, h6) + :is(*, .code, .table) {
+    margin-top: 0.4lh;
+  }
+  .prose > :first-child:first-child {
+    margin-top: 0;
+  }
+  .prose h1 {
+    font-size: 1.5em;
+  }
+  .prose h2 {
+    font-size: 1.28em;
+  }
+  .prose h3 {
+    font-size: 1.1em;
+  }
+  .prose :is(h4, h5, h6) {
+    font-size: 1em;
+  }
+  .prose :is(ul, ol) {
+    padding-left: 1.4em;
+  }
+  .prose ul {
+    list-style: disc;
+  }
+  .prose ol {
+    list-style: decimal;
+  }
+  .prose li::marker {
+    color: var(--ink-soft);
+  }
+  .prose li + li {
+    margin-top: 0.2lh;
+  }
+  .prose li > :is(ul, ol, p) {
+    margin-top: 0.2lh;
+  }
+  .prose .task-list-item {
+    list-style: none;
+    margin-left: -1.4em;
+    padding-left: 1.75em;
+    position: relative;
+  }
+  .prose .task-list-item:has(> input:checked, > p > input:checked) {
+    color: var(--ink-soft);
+  }
+  .prose a {
+    color: var(--petrol);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+  .prose a:hover {
+    text-decoration-thickness: 2px;
+  }
+  .prose strong {
+    font-weight: 700;
+  }
+  .prose blockquote {
+    padding-left: 1em;
+    border-left: 3px solid var(--line);
+    color: var(--ink-soft);
+  }
+  .prose hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .prose code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+  .prose :not(pre) > code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: var(--page-sunk);
+  }
+  .prose pre {
+    margin: 0;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+    line-height: 1.6;
+  }
+  .prose table {
+    margin: 0;
+    border-collapse: collapse;
+    font-size: 0.94em;
+  }
+  .prose :is(th, td) {
+    padding: 0.4em 1.4em 0.4em 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  .prose th {
+    font-weight: 700;
+  }
+  .prose img {
+    max-width: 100%;
+    border-radius: 6px;
+  }
+
+  .task-box {
+    appearance: none;
+    position: absolute;
+    left: 0;
+    top: calc((1lh - 1.15em) / 2);
+    width: 1.15em;
+    height: 1.15em;
+    border: 1.5px solid var(--ink-soft);
+    border-radius: 4px;
+    cursor: pointer;
+    /* A thumb's worth of target around a small box */
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -0.6em;
+    }
+    &:hover {
+      border-color: var(--petrol);
+    }
+    &:checked {
+      border-color: var(--petrol);
+      background: var(--petrol);
+    }
+    /* The tick, in the page's own colour */
+    &:checked::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--page);
+      clip-path: polygon(16% 53%, 27% 41%, 42% 56%, 72% 22%, 85% 32%, 43% 80%);
+    }
+  }
+
+  /* Code colours, after highlight.js class names; quiet, and one set for both pages */
+  .hljs-comment,
+  .hljs-quote,
+  .hljs-meta {
+    color: var(--ink-soft);
+    font-style: italic;
+  }
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-literal,
+  .hljs-built_in,
+  .hljs-section,
+  .hljs-name {
+    color: light-dark(#0b6070, #7fd0dc);
+  }
+  .hljs-string,
+  .hljs-regexp,
+  .hljs-addition,
+  .hljs-attribute,
+  .hljs-symbol {
+    color: light-dark(#3d6416, #b5d68a);
+  }
+  .hljs-number,
+  .hljs-type,
+  .hljs-attr,
+  .hljs-variable,
+  .hljs-template-variable,
+  .hljs-title.class_ {
+    color: light-dark(#8a4708, #ecb983);
+  }
+  .hljs-title,
+  .hljs-title.function_ {
+    color: light-dark(#6b3a87, #d3b1ea);
+  }
+  .hljs-deletion {
+    color: var(--danger);
+  }
+  .hljs-emphasis {
+    font-style: italic;
+  }
+  .hljs-strong {
+    font-weight: 700;
+  }
 }

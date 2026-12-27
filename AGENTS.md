@@ -1,94 +1,54 @@
-# Notes Project — Agent Guide
+# Notes: guide for agents
 
-This document explains the repo structure, coding style, conventions, and daily workflows so agents can contribute quickly and consistently.
+What the repo looks like, how the parts work together, and what to run before a pull request.
 
 ## Overview
 
-- Single‑user notes app with fuzzy search and a clean, dark UI.
-- Backend: Node + Express + SQLite (better‑sqlite3), TypeScript.
-- Frontend: Vite + React + TypeScript, Tailwind CSS, Framer Motion, React Router.
-- Auth: Hard‑coded password. Client stores it in `localStorage` and sends it as `X-Password`.
-- Containerization: Dockerfiles for frontend and backend; `docker-compose.yml` for local runs.
+- A notes app without accounts: the password is the login, and each password has its own notebook.
+- Backend: Node, Express 5 and SQLite through Sequelize, in TypeScript.
+- Frontend: React 19, Vite, Tailwind 4 and TanStack Query, in TypeScript.
+- Live at notes.sundbergsolutions.se. A push to master deploys, so saved notes, the API and the stored browser data have to keep working with what's out there.
 
-## Repository Layout
+## Layout
 
-- `backend/`
-  - `src/server.ts`: Express app and routes (`/api/health`, `/api/auth`, `/api/notes` CRUD + search).
-  - `src/notes.ts`: Note CRUD and fuzzy ranking.
-  - `src/db.ts`: SQLite init, schema and triggers, WAL, seed note.
-  - `src/types.ts`: Shared backend types.
-  - `.eslintrc.cjs`, `tsconfig.json`, `.env.example`, `Dockerfile`.
-- `frontend/`
-  - `src/main.tsx`: Router + Auth provider bootstrap.
-  - `src/pages/`: `Home.tsx`, `NoteDetail.tsx`, `Splash.tsx` (sign-in landing page at `/login`).
-  - `src/components/`: `SearchBar.tsx`, `NotesList.tsx`, `Note.tsx`, plus the shared motion pieces: `Page.tsx` (every page's enter/leave choreography), `Aurora.tsx` (drifting background behind signed-in pages), `BlurWords.tsx`, `VoiceGlow.tsx`, `VoiceChips.tsx`.
-  - `src/auth/`: `AuthContext.tsx`, `RequireAuth.tsx`.
-  - `src/config/`: `animations.ts`, `styles.ts` (central motion presets + Tailwind tokens), `voices.ts` (remix personas with their labels, splash lines and glow tints).
-  - `src/hooks/`: `useDebounce.ts`.
-  - `src/api.ts`: API wrapper; pulls `VITE_API_BASE` or uses `/api`.
-  - Tailwind + Vite config: `tailwind.config.cjs`, `postcss.config.cjs`, `vite.config.ts`.
-  - `Dockerfile`, `index.html`.
-- Root
-  - `package.json` (workspaces + scripts), `.prettierrc.json`, `.prettierignore`, `docker-compose.yml`, `README.md`.
+`backend/src/`
 
-## Coding Style & Guidelines
+- `server.ts` starts the app, `app.ts` sets it up, `routes/` answers the requests.
+- `auth.ts` finds the notebook for a password; `guessLimit.ts` limits how many unknown ones a connection may try.
+- `notes.ts` reads and writes notes. `search.ts` ranks them. `orm.ts` has the models, and adds missing columns at start: there are no other migrations.
+- `ai.ts` and `remixQuota.ts` do the remixes; the prompts are in `personas/`.
+- `errors.ts`: throw an `HttpError` to answer with a status. Its `message` is shown to the person using the app; anything else that's thrown becomes a bare 500.
 
-- Language: TypeScript everywhere. Strict mode on. Avoid `any`.
-- Functions/components: Prefer `const` arrow functions for consistency.
-- Types:
-  - Define DB row shapes (e.g., `NoteRow`) and map to API types.
-  - Exported API types: `Note`, `NoteListItem` on the client; keep server types separate.
-- Modern syntax: Use optional chaining, nullish coalescing, template strings, destructuring.
-- Immutability: Avoid mutating props/state/params; favor new objects/arrays.
-- Errors: Return proper HTTP codes; client should surface friendly messages.
-- File naming:
-  - React components: `PascalCase.tsx` in `components/` or `pages/`.
-  - Hooks: `camelCase.ts` in `hooks/` and start with `use`.
-  - Config/tokens: Centralized in `src/config/*`.
-- Styling:
-  - Tailwind classes only; do not inline style objects (unless unavoidable).
-  - Reuse tokens from `styles.ts` and spread animation presets from `animations.ts`.
-  - Dark, rounded, minimal; thin headlines (`font-extralight`) and subtle motion.
-- Animations (Framer Motion):
-  - Wrap page content in `Page` and spread `enterItem` on its blocks so they rise in turn; keep fixed layers (`TopBar`, `Modal`) outside it.
-  - Headlines blur in word by word: `variants={remixLine}` on the heading, `BlurWords` inside.
-  - Other presets: `listItemEnter`, `cardLift`, `contentSwap`, `dialogEnter`, `inputFocus`, `buttonHoverTap`.
-  - Ambient loops (aurora drift, sweeps) are Tailwind keyframes behind `motion-safe:`; Framer Motion follows the OS setting via the app-wide `MotionConfig reducedMotion="user"`.
-- Auth:
-  - Password lives in `localStorage` under `password`.
-  - All requests include `X-Password` header (see `api.ts`).
-  - Guard routes with `RequireAuth`; Login writes password after `/api/auth` confirms.
-- Search:
-  - Use backend fuzzy ranking for results; client debounces queries.
+`frontend/src/`
 
-## Scripts & Tooling
+- `components/Book.tsx` is the shell for every route: the cover (sign-in, or the list) and the page next to it. It never unmounts, so the search and the scroll position survive.
+- `components/NotePage.tsx` shows one note. `hooks/useWriting.ts` goes between reading and writing, `hooks/useNoteActions.ts` remixes and deletes.
+- `lib/autosave.ts` decides when to save, `lib/session.ts` keeps it going after the page is left, `lib/drafts.ts` keeps unsaved text on the device, and `lib/tabs.ts` says which other tabs are open.
+- `lib/editing.ts` holds the text edits (lists, bold, tasks) as pure functions; `lib/places.ts` maps between rendered text and Markdown.
+- `config/voices.ts`: the remix voices. `config/shortcuts.ts`: what the shortcuts dialog lists.
+- `index.css`: the colours, the type sizes and the look of a rendered note.
 
-- Root scripts
-  - `npm run dev:backend` — start Express in watch mode.
-  - `npm run dev:frontend` — start Vite dev server.
-  - `npm run build` — build backend and frontend.
-  - `npm run lint` — run ESLint in both workspaces.
-  - `npm run format` / `format:check` — Prettier.
-- Linting
-  - ESLint config per package; TS parser and strict rules (no unused, no `any`).
-  - Fix issues as you go; do not disable rules unless justified.
-- Formatting
-  - Prettier v3 with standard options; run `npm run format` prior to commits/PRs.
+## Rules that aren't obvious
 
-## Development Workflow
+- **Saving:** send `baseUpdatedAt` with every update. The server answers 409 with the current note if it changed since, and nothing is overwritten. A new note takes a `createKey`, and the same key never makes a second note.
+- **Unsaved text belongs to the tab it was typed in.** Another tab only takes it over once that tab has closed. Signing out asks first if any tab has text that can't be saved, and so does closing the tab.
+- **Stored browser data:** `password`, `userId`, `notes-theme`, `notes-rq-cache-v2`, `noteDraft:<id>:<tab>`, `noteCursorStart:<id>` and `noteCursorEnd:<id>`. Signing out clears all but the theme.
+- **Rendering notes:** raw HTML in a note is never rendered (`skipHtml`). `frontend/nginx.conf` sends a Content-Security-Policy without inline scripts, which is why `public/theme.js` is a file. nginx drops inherited headers in any location that has its own `add_header`, so they are repeated.
+- **Light and dark:** use the colour tokens in `index.css`. The theme button sets `data-theme` on `<html>`; setting `color-scheme` from JavaScript doesn't work, because the build turns `light-dark()` into variables.
+- **Yellow** marks what was searched for, and nothing else.
+- **Docker:** the images install with `npm ci` from the lockfile in their own folder. Run `npm run lock` after changing dependencies. A new config file in `frontend/` needs its own COPY line in the Dockerfile.
 
-1. Install: `npm install --workspaces`.
-2. Run dev servers: `npm run dev:backend` and `npm run dev:frontend`.
-3. Before pushing:
-   - `npm run format` (required)
-   - `npm run lint` (must pass)
-4. Optional: `docker compose up --build` for an end‑to‑end test.
+## Style
 
-## Extension Ideas
+- TypeScript in strict mode, no `any`, `const` arrow functions.
+- Comments say why, not what.
+- Text in the app is plain and short, and an error says what to do next.
+- Everything works at 390 px and 1440 px, by keyboard, and with reduced motion.
 
-- SQLite FTS5 for search with ranking instead of JS fuzzy.
-- Basic tests for search and CRUD.
+## Before a pull request
 
----
+```bash
+npm run format && npm run lint && npm test && npm run build
+```
 
-Keep components lean by pushing repeated classes/animations into `src/config`. Always lint and format before opening PRs.
+Tests use a temporary database. Never point them at a real one.

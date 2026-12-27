@@ -21,6 +21,13 @@ export const DEFAULT_MODEL_CANDIDATES = [
 export const REMIX_TEMPERATURE = 0.7;
 export const PROBE_TEMPERATURE = 0;
 export const PROBE_MAX_TOKENS = 5;
+// Each remix is paid for by the note's length, so both ends are bounded: the longest note that can
+// be remixed (about 5,000 tokens), and room for a wordier persona's answer to it
+export const REMIX_MAX_CHARS = 20_000;
+export const REMIX_MAX_TOKENS = 16_000;
+// Per call, and for all the models tried in turn. The nginx in front gives up after 120 s.
+export const OPENAI_TIMEOUT_MS = 50_000;
+export const REMIX_DEADLINE_MS = 100_000;
 
 // Prompts
 export const BASE_PROMPT = `You are an expert text stylist. Rewrite the user's note in the voice of the given persona.
