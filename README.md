@@ -73,7 +73,7 @@ After changing dependencies, run `npm run lock`. It refreshes the lockfile in th
 
 - The app keeps the password in the browser and sends it as `X-Password`. The backend looks up its SHA-256 hash, and every query is limited to that notebook.
 - A new notebook needs a password of at least 8 characters. Older, shorter ones keep working.
-- One connection can try 10 unknown passwords an hour (`UNKNOWN_PASSWORDS_PER_HOUR`). Opening a notebook that exists doesn't count.
+- One connection can try 10 unknown passwords, and gets one more try every 6 minutes (`UNKNOWN_PASSWORDS_PER_HOUR`). Opening a notebook that exists doesn't count.
 
 ### Docker
 

@@ -109,6 +109,26 @@ describe('password guessing', () => {
     assert.equal((await auth('fresh notebook 10', ip)).status, 429);
   });
 
+  it('lets one more password through every 6 minutes, so nobody waits an hour', async () => {
+    const { createGuessLimit } = await import('../src/guessLimit.js');
+    const MINUTE = 60_000;
+    let now = 0;
+    const limit = createGuessLimit(10, 60 * MINUTE, () => now);
+    for (let i = 0; i < 10; i++) assert.equal(limit.attempt('ip', `typo ${i}`), 0);
+    assert.equal(limit.attempt('ip', 'the right one'), 6 * 60);
+    now = 6 * MINUTE;
+    assert.equal(limit.attempt('ip', 'the right one'), 0);
+    assert.equal(limit.attempt('ip', 'one more typo'), 6 * 60);
+    limit.worked('ip', 'the right one');
+    assert.equal(limit.attempt('ip', 'the right one'), 0, 'from then on it always works');
+
+    let tried = 0;
+    for (; now <= 24 * 60 * MINUTE; now += MINUTE) {
+      if (!limit.attempt('ip', `guess ${now}`)) tried++;
+    }
+    assert.ok(tried <= 240, `${tried} in a day: no more than 10 an hour`);
+  });
+
   it('treats a whole IPv6 /64 as one client', async () => {
     const { clientKey } = await import('../src/guessLimit.js');
     assert.equal(clientKey('2001:db8:1:2:3:4:5:6'), clientKey('2001:db8:1:2::9'));
