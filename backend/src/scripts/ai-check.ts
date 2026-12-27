@@ -1,6 +1,6 @@
 import { probeOpenAI } from '../ai.js';
 
-async function main() {
+const main = async () => {
   if (!process.env.OPENAI_API_KEY) {
     console.error('Missing OPENAI_API_KEY');
     process.exit(2);
@@ -12,6 +12,6 @@ async function main() {
   }
   console.error('AI check failed:', result.error);
   process.exit(1);
-}
+};
 
 main();
