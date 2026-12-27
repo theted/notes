@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { sequelize, RemixUsage } from './orm.js';
+import { clientKey } from './guessLimit.js';
 
 // Remixes cost OpenAI credit and any password opens a notebook, so each user and each client IP
 // gets this many per UTC day. A remix is refused once either of them is used up.
@@ -36,7 +37,7 @@ const bump = async (day: string, subject: string, delta: 1 | -1): Promise<number
 
 export const remixSubjects = (userId: number, ip: string | undefined): string[] => [
   `user:${userId}`,
-  `ip:${ip ?? 'unknown'}`,
+  `ip:${clientKey(ip)}`,
 ];
 
 // Counts a remix against every subject, or none of them if any is already at the limit

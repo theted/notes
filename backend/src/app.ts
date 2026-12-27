@@ -1,8 +1,8 @@
 import express from 'express';
-import morgan from 'morgan';
 import cors from 'cors';
 import { z } from 'zod';
 import { requirePassword } from './auth.js';
+import { requestLog } from './requestLog.js';
 import {
   createNote,
   deleteNote,
@@ -13,7 +13,8 @@ import {
   searchNotes,
   updateNote,
 } from './notes.js';
-import { remixContent, listPersonas, probeOpenAICached } from './ai.js';
+import { remixContent, listPersonas, loadPersona, probeOpenAICached } from './ai.js';
+import { REMIX_MAX_CHARS } from './constants.js';
 import { asyncHandler, errorHandler } from './asyncHandler.js';
 import {
   REMIX_DAILY_LIMIT,
@@ -27,9 +28,22 @@ export const app = express();
 // Proxies in front of the API whose X-Forwarded-For to believe, so req.ip is the real client. On
 // the box that's 2: host nginx and the frontend's nginx (docker-compose.yml). 0 trusts none.
 app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 0));
-app.use(cors());
+app.disable('x-powered-by');
+app.use(requestLog);
+// The app and the API share an origin (Vite and nginx both proxy /api), so other sites get no
+// access unless CORS_ORIGIN lists them, comma-separated
+const corsOrigins = (process.env.CORS_ORIGIN ?? '').split(',').filter(Boolean);
+if (corsOrigins.length) {
+  app.use(
+    cors({ origin: corsOrigins, exposedHeaders: ['X-RateLimit-Limit', 'X-RateLimit-Remaining'] }),
+  );
+}
+// Everything here is somebody's private notes: no copies in browser or proxy caches
+app.use('/api', (_req, res, next) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
-app.use(morgan('dev'));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
@@ -37,17 +51,21 @@ app.get('/api/health', (_req, res) => {
 
 // Auth handshake: returns or creates user from password
 app.get('/api/auth', requirePassword, (req, res) => {
-  const userId = (req as any).userId as number;
-  res.json({ ok: true, userId });
+  // isNew: nobody had used this password before, so it opened an empty notebook
+  res.json({ ok: true, userId: req.userId, isNew: req.isNewNotebook });
 });
+
+const MAX_QUERY_LENGTH = 200;
 
 app.get(
   '/api/notes',
   requirePassword,
   asyncHandler(async (req, res) => {
-    const userId = (req as any).userId as number;
-    const q = (req.query.q as string | undefined) || '';
-    const notes = q.trim() ? await searchNotes(q.trim(), userId) : await listNotes(userId);
+    const userId = req.userId;
+    const q = (typeof req.query.q === 'string' ? req.query.q : '')
+      .trim()
+      .slice(0, MAX_QUERY_LENGTH);
+    const notes = q ? await searchNotes(q, userId) : await listNotes(userId);
     // Send lightweight list payload with excerpt
     const toExcerpt = (md: string): string => {
       if (!md) return '';
@@ -55,9 +73,9 @@ app.get(
       // Strip raw HTML blocks for safety
       src = src.replace(/<[^>]+>/g, '');
       // Convert images to alt text
-      src = src.replace(/!\[([^\]]*)\]\([^\)]*\)/g, '$1');
+      src = src.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
       // Links: keep text
-      src = src.replace(/\[([^\]]+)\]\([^\)]*\)/g, '$1');
+      src = src.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
 
       // Identify fenced code blocks
       type Block = { type: 'code' | 'text'; content: string; lang?: string };
@@ -144,7 +162,7 @@ app.get(
   '/api/notes/:id',
   requirePassword,
   asyncHandler(async (req, res) => {
-    const userId = (req as any).userId as number;
+    const userId = req.userId;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid id' });
     const note = await getNote(id, userId);
@@ -165,7 +183,8 @@ app.get(
   asyncHandler(async (_req, res) => {
     const result = await probeOpenAICached();
     if (result.ok) return res.json(result);
-    return res.status(500).json(result);
+    console.error('AI health check failed:', result.error);
+    return res.status(500).json({ ok: false, error: 'The AI service is not available' });
   }),
 );
 
@@ -175,7 +194,7 @@ app.post(
   '/api/notes',
   requirePassword,
   asyncHandler(async (req, res) => {
-    const userId = (req as any).userId as number;
+    const userId = req.userId;
     const parse = NoteSchema.safeParse(req.body);
     if (!parse.success)
       return res.status(400).json({ error: 'Invalid payload', details: parse.error.flatten() });
@@ -188,7 +207,7 @@ app.put(
   '/api/notes/:id',
   requirePassword,
   asyncHandler(async (req, res) => {
-    const userId = (req as any).userId as number;
+    const userId = req.userId;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid id' });
     const parse = NoteSchema.safeParse(req.body);
@@ -204,7 +223,7 @@ app.delete(
   '/api/notes/:id',
   requirePassword,
   asyncHandler(async (req, res) => {
-    const userId = (req as any).userId as number;
+    const userId = req.userId;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid id' });
     const ok = await deleteNote(id, userId);
@@ -218,15 +237,23 @@ app.post(
   '/api/notes/:id/remix',
   requirePassword,
   asyncHandler(async (req, res) => {
-    const userId = (req as any).userId as number;
+    const userId = req.userId;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid id' });
     const Schema = z.object({ persona: z.string().min(1) });
     const parse = Schema.safeParse(req.body);
     if (!parse.success)
       return res.status(400).json({ error: 'Invalid payload', details: parse.error.flatten() });
+    if (!loadPersona(parse.data.persona)) return res.status(400).json({ error: 'Unknown persona' });
     const current = await getNote(id, userId);
     if (!current) return res.status(404).json({ error: 'Not found' });
+    if (!current.content.trim())
+      return res.status(400).json({ error: 'Nothing to remix', message: 'This note is empty.' });
+    if (current.content.length > REMIX_MAX_CHARS)
+      return res.status(413).json({
+        error: 'Note too long to remix',
+        message: `Only notes up to ${REMIX_MAX_CHARS.toLocaleString('en')} characters can be remixed. This one has ${current.content.length.toLocaleString('en')}.`,
+      });
     const subjects = remixSubjects(userId, req.ip);
     let quota: RemixQuota;
     try {
@@ -257,8 +284,9 @@ app.post(
         console.error('Remix refund failed:', err),
       );
       res.set('X-RateLimit-Remaining', String(quota.remaining + 1));
-      const message = e instanceof Error ? e.message : String(e);
-      res.status(500).json({ error: 'Remix failed', details: message });
+      // What the provider says about an error is for the log; the browser only learns that it failed
+      console.error('Remix failed:', e instanceof Error ? e.message : e);
+      res.status(500).json({ error: 'Remix failed' });
     }
   }),
 );
@@ -268,7 +296,7 @@ app.post(
   '/api/notes/:id/restore-original',
   requirePassword,
   asyncHandler(async (req, res) => {
-    const userId = (req as any).userId as number;
+    const userId = req.userId;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid id' });
     const current = await getNote(id, userId);

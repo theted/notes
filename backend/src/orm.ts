@@ -113,25 +113,23 @@ export const ensureColumns = async (db: Sequelize = sequelize) => {
   if (!has) await db.query('ALTER TABLE notes ADD COLUMN original_content TEXT');
 };
 
-export const initDb = async () => {
-  await sequelize.sync();
-  await ensureColumns();
-
-  // Ensure default user exists for backwards-compat with existing env PASSWORD
-  const DEFAULT_PASSWORD = process.env.PASSWORD || 'changeme';
-  const defaultHash = crypto.createHash('sha256').update(DEFAULT_PASSWORD).digest('hex');
-  const [user] = await User.findOrCreate({
-    where: { password_hash: defaultHash },
-    defaults: { password_hash: defaultHash },
-  });
-
-  // Seed a note if empty
-  const count = await NoteModel.count();
-  if (count === 0) {
+// PASSWORD opens a ready-made notebook, with a welcome note if the database is new. The value in
+// .env.example counts as not set.
+export const seedDefaultNotebook = async (password: string | undefined) => {
+  if (!password || password === 'changeme') return;
+  const password_hash = crypto.createHash('sha256').update(password).digest('hex');
+  const [user] = await User.findOrCreate({ where: { password_hash }, defaults: { password_hash } });
+  if ((await NoteModel.count()) === 0) {
     await NoteModel.create({
       title: 'Welcome to Notes',
       content: 'This is your first note. Start typing!',
       user_id: user.id,
     });
   }
+};
+
+export const initDb = async () => {
+  await sequelize.sync();
+  await ensureColumns();
+  await seedDefaultNotebook(process.env.PASSWORD);
 };

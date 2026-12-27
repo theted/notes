@@ -1,5 +1,45 @@
+import { literal } from 'sequelize';
 import type { Note, NoteInput } from './types.js';
 import { NoteModel } from './orm.js';
+import { HttpError } from './asyncHandler.js';
+
+export const TITLE_MAX_CHARS = 500;
+// The most a notebook can hold. Far more than a person types: 20 MB is some 3,000 pages of plain text.
+export const NOTEBOOK_MAX_CHARS = 20_000_000;
+export const NOTEBOOK_MAX_NOTES = 5_000;
+
+// Throws if a notebook has no room for this much more text
+const assertRoom = async (userId: number, added: number, addedNotes = 0) => {
+  if (added <= 0 && !addedNotes) return;
+  const where = { user_id: userId };
+  const [chars, count] = await Promise.all([
+    NoteModel.findOne({
+      attributes: [
+        [literal("SUM(LENGTH(content) + LENGTH(COALESCE(original_content, '')))"), 'chars'],
+      ],
+      where,
+      raw: true,
+    }) as unknown as Promise<{ chars: number | null } | null>,
+    NoteModel.count({ where }),
+  ]);
+  if ((chars?.chars ?? 0) + added > NOTEBOOK_MAX_CHARS || count + addedNotes > NOTEBOOK_MAX_NOTES) {
+    throw new HttpError(
+      413,
+      'Notebook full',
+      'This notebook is full. Delete or shorten some notes to make room.',
+    );
+  }
+};
+
+const assertTitle = (title: string) => {
+  if (title.length > TITLE_MAX_CHARS) {
+    throw new HttpError(
+      400,
+      'Title too long',
+      `Titles can be up to ${TITLE_MAX_CHARS} characters.`,
+    );
+  }
+};
 
 const rowToNote = (row: NoteModel): Note => ({
   id: row.id,
@@ -24,6 +64,8 @@ export const listNotes = async (userId: number): Promise<Note[]> => {
 };
 
 export const createNote = async (input: NoteInput, userId: number): Promise<Note> => {
+  assertTitle(input.title);
+  await assertRoom(userId, input.content.length, 1);
   const row = await NoteModel.create({
     title: input.title,
     content: input.content,
@@ -39,6 +81,9 @@ export const updateNote = async (
 ): Promise<Note | null> => {
   const row = await NoteModel.findOne({ where: { id, user_id: userId } });
   if (!row) return null;
+  // Titles saved before there was a limit may stay as they are
+  if (input.title !== row.title) assertTitle(input.title);
+  await assertRoom(userId, input.content.length - row.content.length);
   row.title = input.title;
   row.content = input.content;
   await row.save();

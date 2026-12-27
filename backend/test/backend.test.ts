@@ -1,44 +1,16 @@
-import { after, before, describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import type { Server } from 'node:http';
+import { dir, startApp } from './helpers.js';
 
-// orm.ts reads DB_PATH at import time, so point it at a scratch file before importing anything
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-test-'));
-process.env.DB_PATH = path.join(dir, 'notes.db');
-process.env.PASSWORD = 'test-default';
-
-const orm = await import('../src/orm.js');
+const { orm, call, stop } = await startApp();
 const notes = await import('../src/notes.js');
 const ai = await import('../src/ai.js');
-const { app } = await import('../src/app.js');
 const { asyncHandler, errorHandler } = await import('../src/asyncHandler.js');
 const express = (await import('express')).default;
 
-let server: Server;
-let base = '';
-const call = async (method: string, url: string, body?: unknown) => {
-  const res = await fetch(base + url, {
-    method,
-    headers: { 'x-password': 'pw', 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  return { status: res.status, json: text ? JSON.parse(text) : null };
-};
-
-before(async () => {
-  await orm.initDb();
-  server = app.listen(0);
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
-after(() => {
-  server.close();
-  fs.rmSync(dir, { recursive: true, force: true });
-});
+after(stop);
 
 describe('original_content schema upgrade', () => {
   it('adds the column to an old notes table once and keeps existing rows', async () => {
