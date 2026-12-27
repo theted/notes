@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './env.js';
 import { app } from './app.js';
 import { initDb } from './orm.js';
 import { probeOpenAI } from './ai.js';
@@ -14,7 +14,6 @@ const start = async () => {
     process.exit(1);
   }
   app.listen(PORT, async () => {
-    // eslint-disable-next-line no-console
     console.log(`API listening on http://localhost:${PORT}`);
     // Optional: probe OpenAI once on startup (non-fatal)
     if (process.env.AI_STARTUP_CHECK && process.env.OPENAI_API_KEY) {
