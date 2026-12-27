@@ -1,9 +1,12 @@
 import { QueryClient, dehydrate, hydrate, type DehydratedState } from '@tanstack/react-query';
 
-const STORAGE_KEY = 'notes-rq-cache-v1';
+const STORAGE_KEY = 'notes-rq-cache-v2';
+// Written by earlier versions of the app: other fields, and dates that can't be read
+const OLD_KEY = 'notes-rq-cache-v1';
 
 const loadPersistedState = (): DehydratedState | null => {
   try {
+    localStorage.removeItem(OLD_KEY);
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? (JSON.parse(raw) as DehydratedState) : null;
   } catch {
