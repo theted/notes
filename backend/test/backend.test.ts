@@ -7,7 +7,7 @@ import { dir, startApp } from './helpers.js';
 const { orm, call, stop } = await startApp();
 const notes = await import('../src/notes.js');
 const ai = await import('../src/ai.js');
-const { asyncHandler, errorHandler } = await import('../src/asyncHandler.js');
+const { errorHandler } = await import('../src/errors.js');
 const express = (await import('express')).default;
 
 after(stop);
@@ -74,12 +74,9 @@ describe('remix keeps the original', () => {
 describe('async route errors', () => {
   it('reach the error handler as a JSON 500', async () => {
     const a = express();
-    a.get(
-      '/boom',
-      asyncHandler(async () => {
-        throw new Error('db exploded');
-      }),
-    );
+    a.get('/boom', async () => {
+      throw new Error('db exploded');
+    });
     a.use(errorHandler);
     const s = a.listen(0);
     const orig = console.error;

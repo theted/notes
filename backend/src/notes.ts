@@ -1,7 +1,7 @@
 import { literal } from 'sequelize';
 import type { Note, NoteInput } from './types.js';
 import { NoteModel } from './orm.js';
-import { HttpError } from './asyncHandler.js';
+import { HttpError } from './errors.js';
 import { rankNotes, type SearchHit } from './search.js';
 import { nowIso, toIso } from './time.js';
 
@@ -25,21 +25,17 @@ const assertRoom = async (userId: number, added: number, addedNotes = 0) => {
     NoteModel.count({ where }),
   ]);
   if ((chars?.chars ?? 0) + added > NOTEBOOK_MAX_CHARS || count + addedNotes > NOTEBOOK_MAX_NOTES) {
-    throw new HttpError(
-      413,
-      'Notebook full',
-      'This notebook is full. Delete or shorten some notes to make room.',
-    );
+    throw new HttpError(413, 'Notebook full', {
+      message: 'This notebook is full. Delete or shorten some notes to make room.',
+    });
   }
 };
 
 const assertTitle = (title: string) => {
   if (title.length > TITLE_MAX_CHARS) {
-    throw new HttpError(
-      400,
-      'Title too long',
-      `Titles can be up to ${TITLE_MAX_CHARS} characters.`,
-    );
+    throw new HttpError(400, 'Title too long', {
+      message: `Titles can be up to ${TITLE_MAX_CHARS} characters.`,
+    });
   }
 };
 
