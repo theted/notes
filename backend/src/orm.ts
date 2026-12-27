@@ -9,6 +9,7 @@ import {
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { nowIso } from './time.js';
 
 const DB_PATH = process.env.DB_PATH || path.resolve(process.cwd(), 'data', 'notes.db');
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
@@ -59,16 +60,9 @@ NoteModel.init(
     content: { type: DataTypes.TEXT, allowNull: false },
     user_id: { type: DataTypes.INTEGER, allowNull: false },
     original_content: { type: DataTypes.TEXT, allowNull: true, defaultValue: null },
-    created_at: {
-      type: DataTypes.TEXT,
-      allowNull: false,
-      defaultValue: Sequelize.literal("(datetime('now'))"),
-    },
-    updated_at: {
-      type: DataTypes.TEXT,
-      allowNull: false,
-      defaultValue: Sequelize.literal("(datetime('now'))"),
-    },
+    // Older rows can hold SQLite's "YYYY-MM-DD HH:MM:SS" instead of ISO; read them with toIso
+    created_at: { type: DataTypes.TEXT, allowNull: false, defaultValue: nowIso },
+    updated_at: { type: DataTypes.TEXT, allowNull: false, defaultValue: nowIso },
   },
   {
     sequelize,
@@ -103,7 +97,7 @@ RemixUsage.init(
 
 // Ensure updated_at changes on updates (SQLite trigger may not always exist)
 NoteModel.beforeUpdate((note) => {
-  note.updated_at = new Date().toISOString();
+  note.updated_at = nowIso();
 });
 
 // There's no migration system and sync() never alters existing tables, so add columns by hand

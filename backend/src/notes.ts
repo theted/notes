@@ -2,6 +2,7 @@ import { literal } from 'sequelize';
 import type { Note, NoteInput } from './types.js';
 import { NoteModel } from './orm.js';
 import { HttpError } from './asyncHandler.js';
+import { toIso } from './time.js';
 
 export const TITLE_MAX_CHARS = 500;
 // The most a notebook can hold. Far more than a person types: 20 MB is some 3,000 pages of plain text.
@@ -46,8 +47,8 @@ const rowToNote = (row: NoteModel): Note => ({
   title: row.title,
   content: row.content,
   originalContent: row.original_content ?? null,
-  createdAt: row.created_at,
-  updatedAt: row.updated_at,
+  createdAt: toIso(row.created_at),
+  updatedAt: toIso(row.updated_at),
 });
 
 export const getNote = async (id: number, userId: number): Promise<Note | null> => {
@@ -55,12 +56,13 @@ export const getNote = async (id: number, userId: number): Promise<Note | null> 
   return row ? rowToNote(row) : null;
 };
 
+// Sorted here and not in SQL, where the two stored time formats don't compare
+const newestFirst = (a: Note, b: Note): number =>
+  b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id;
+
 export const listNotes = async (userId: number): Promise<Note[]> => {
-  const rows = await NoteModel.findAll({
-    where: { user_id: userId },
-    order: [['updated_at', 'DESC']],
-  });
-  return rows.map(rowToNote);
+  const rows = await NoteModel.findAll({ where: { user_id: userId } });
+  return rows.map(rowToNote).sort(newestFirst);
 };
 
 export const createNote = async (input: NoteInput, userId: number): Promise<Note> => {
