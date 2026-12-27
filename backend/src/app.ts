@@ -3,6 +3,7 @@ import cors from 'cors';
 import { z } from 'zod';
 import { requirePassword } from './auth.js';
 import { requestLog } from './requestLog.js';
+import type { Note } from './types.js';
 import {
   createNote,
   deleteNote,
@@ -65,7 +66,9 @@ app.get(
     const q = (typeof req.query.q === 'string' ? req.query.q : '')
       .trim()
       .slice(0, MAX_QUERY_LENGTH);
-    const notes = q ? await searchNotes(q, userId) : await listNotes(userId);
+    const hits: { note: Note; snippet?: string; terms?: string[] }[] = q
+      ? await searchNotes(q, userId)
+      : (await listNotes(userId)).map((note) => ({ note }));
     // Send lightweight list payload with excerpt
     const toExcerpt = (md: string): string => {
       if (!md) return '';
@@ -148,11 +151,13 @@ app.get(
         ? excerptMd.slice(0, MAX_CHARS).trimEnd() + '…'
         : excerptMd;
     };
-    const items = notes.map((n) => ({
-      id: n.id,
-      title: n.title,
-      excerpt: toExcerpt(n.content),
-      updatedAt: n.updatedAt,
+    // Search results also say what matched: the text around it, and the words to mark
+    const items = hits.map(({ note, ...match }) => ({
+      id: note.id,
+      title: note.title,
+      excerpt: toExcerpt(note.content),
+      updatedAt: note.updatedAt,
+      ...match,
     }));
     res.json(items);
   }),
