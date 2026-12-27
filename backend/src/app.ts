@@ -3,6 +3,7 @@ import cors from 'cors';
 import { z } from 'zod';
 import { requirePassword } from './auth.js';
 import { requestLog } from './requestLog.js';
+import { plainText } from './text.js';
 import type { Note } from './types.js';
 import {
   createNote,
@@ -57,6 +58,8 @@ app.get('/api/auth', requirePassword, (req, res) => {
 });
 
 const MAX_QUERY_LENGTH = 200;
+const PREVIEW_CHARS = 180;
+const PREVIEW_SOURCE_CHARS = 2_000;
 
 app.get(
   '/api/notes',
@@ -151,11 +154,14 @@ app.get(
         ? excerptMd.slice(0, MAX_CHARS).trimEnd() + '…'
         : excerptMd;
     };
+    // ?brief=1 leaves out the long markdown excerpts, for a list that shows one line per note
+    const brief = req.query.brief === '1';
     // Search results also say what matched: the text around it, and the words to mark
     const items = hits.map(({ note, ...match }) => ({
       id: note.id,
       title: note.title,
-      excerpt: toExcerpt(note.content),
+      ...(brief ? {} : { excerpt: toExcerpt(note.content) }),
+      preview: plainText(note.content.slice(0, PREVIEW_SOURCE_CHARS)).slice(0, PREVIEW_CHARS),
       updatedAt: note.updatedAt,
       ...match,
     }));

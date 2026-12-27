@@ -96,3 +96,14 @@ describe('saving over a newer version', () => {
     );
   });
 });
+
+describe('the note list', () => {
+  it('has a one-line preview, and leaves out the excerpts when asked', async () => {
+    await call('POST', '/api/notes', { title: 'Listed', content: '# Hello\n\n- [ ] *world*' });
+    const [full] = (await call('GET', '/api/notes')).json;
+    assert.equal(full.preview, 'Hello world');
+    assert.equal(full.excerpt, '# Hello\n\n- [ ] *world*');
+    const [brief] = (await call('GET', '/api/notes?brief=1')).json;
+    assert.deepEqual(Object.keys(brief).sort(), ['id', 'preview', 'title', 'updatedAt']);
+  });
+});
