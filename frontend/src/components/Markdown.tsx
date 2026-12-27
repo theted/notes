@@ -1,11 +1,10 @@
-import React from 'react';
-import ReactMarkdown from 'react-markdown';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
+import { findSpans } from '../lib/marks';
 import { nodeText } from '../lib/nodeText';
-import { useToast } from './ui/toast';
-
-type Props = { content: string };
+import { rehypePlaces } from '../lib/places';
 
 const LANGUAGES: Record<string, string> = {
   js: 'JavaScript',
@@ -28,132 +27,142 @@ const LANGUAGES: Record<string, string> = {
 };
 
 const CodeBlock = ({ children }: { children?: React.ReactNode }) => {
-  const { show } = useToast();
-  const [copied, setCopied] = React.useState(false);
+  const [copied, setCopied] = useState(false);
   const className = React.isValidElement<{ className?: string }>(children)
     ? children.props.className
     : undefined;
-  const langRaw = (/language-([\w-]+)/.exec(className ?? '')?.[1] ?? '').toLowerCase();
-  const lang = LANGUAGES[langRaw] ?? langRaw.toUpperCase();
-  const onCopy = async () => {
+  const language = /language-([\w-]+)/.exec(className ?? '')?.[1].toLowerCase();
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(nodeText(children));
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-      show({
-        title: 'Copied to clipboard',
-        description: lang ? `Code (${lang}) copied` : 'Code copied',
-      });
-    } catch {}
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard blocked: the code can still be selected
+    }
   };
   return (
-    <div className="relative group mt-3">
-      {lang ? (
-        <div className="absolute left-2 top-2 z-10 rounded-md border border-white/10 bg-black/60 px-2 py-0.5 text-xs text-gray-300">
-          {lang}
-        </div>
-      ) : null}
-      <button
-        type="button"
-        onClick={onCopy}
-        className="absolute right-2 top-2 z-10 rounded-md border border-white/10 bg-black/60 px-2 py-1 text-xs text-gray-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition"
-      >
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-      <pre
-        className={`rounded-xl bg-black/60 ring-1 ring-white/10 p-4 overflow-x-auto ${lang ? 'pt-10' : ''}`}
-      >
+    <div className="code overflow-hidden rounded-lg bg-sunk">
+      <div className="flex items-center justify-between pt-1.5 pr-1.5 pl-4 text-sm text-soft">
+        <span>{language ? (LANGUAGES[language] ?? language) : 'Code'}</span>
+        <button
+          type="button"
+          onClick={() => void copy()}
+          className="rounded-md px-2.5 py-1 font-medium hover:bg-line hover:text-ink"
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <pre tabIndex={0} className="!pt-1">
         {children}
       </pre>
     </div>
   );
 };
 
-const Markdown: React.FC<Props> = ({ content }) => {
-  return (
-    <div className="markdown space-y-4 leading-7 text-gray-200 mt-6">
+type Props = {
+  content: string;
+  // Words to put the highlighter on
+  terms?: readonly string[];
+  // Ticking a task; gets the place of its list item in the markdown
+  onToggleTask?: (at: number) => void;
+  // The rendered headings, whenever they change
+  onHeadings?: (headings: HTMLElement[]) => void;
+};
+
+// Marks matches with the CSS Custom Highlight API: it paints ranges without touching the DOM that
+// React manages. Browsers without it simply show the note unmarked.
+const useMarks = (
+  ref: React.RefObject<HTMLElement | null>,
+  content: string,
+  terms: readonly string[] | undefined,
+) => {
+  const key = terms?.join('\n') ?? '';
+  useEffect(() => {
+    const root = ref.current;
+    if (!root || !key || !('highlights' in CSS)) return;
+    const wanted = key.split('\n');
+    const ranges: Range[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node && ranges.length < 1000; node = walker.nextNode()) {
+      for (const { start, end } of findSpans(node.nodeValue ?? '', wanted)) {
+        const range = new Range();
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        ranges.push(range);
+      }
+    }
+    CSS.highlights.set('found', new Highlight(...ranges));
+    // Deep in a long note the match would be out of sight
+    const first = ranges[0]?.getBoundingClientRect();
+    if (first && first.top > window.innerHeight * 0.8) {
+      ranges[0].startContainer.parentElement?.scrollIntoView({ block: 'center' });
+    }
+    return () => void CSS.highlights.delete('found');
+  }, [ref, content, key]);
+};
+
+const plugins = { remark: [remarkGfm], rehype: [rehypePlaces, rehypeHighlight] };
+
+const Markdown = ({ content, terms, onToggleTask, onHeadings }: Props) => {
+  const root = useRef<HTMLDivElement>(null);
+  const toggle = useRef(onToggleTask);
+  useEffect(() => {
+    toggle.current = onToggleTask;
+  }, [onToggleTask]);
+
+  const rendered = useMemo(() => {
+    const components: Components = {
+      a: ({ node: _node, ...props }) => (
+        <a target="_blank" rel="noopener noreferrer nofollow" {...props} />
+      ),
+      pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+      table: ({ node: _node, ...props }) => (
+        <div className="table overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
+          <table {...props} />
+        </div>
+      ),
+      img: ({ node: _node, alt, ...props }) => (
+        <img alt={alt ?? ''} loading="lazy" referrerPolicy="no-referrer" {...props} />
+      ),
+      input: ({ node, checked }) => {
+        const at = node?.properties.dataTask;
+        return (
+          <input
+            type="checkbox"
+            className="task-box"
+            aria-label="Done"
+            checked={!!checked}
+            onChange={() => typeof at === 'number' && toggle.current?.(at)}
+          />
+        );
+      },
+    };
+    return (
       <ReactMarkdown
-        // Do not allow raw HTML for safety
+        // Raw HTML in a note is dropped, never rendered
         skipHtml
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeHighlight]}
-        components={{
-          h1: ({ node, ...props }) => (
-            <h1 className="text-3xl md:text-4xl font-extralight tracking-tight mt-6" {...props} />
-          ),
-          h2: ({ node, ...props }) => (
-            <h2 className="text-2xl md:text-3xl font-extralight tracking-tight mt-6" {...props} />
-          ),
-          h3: ({ node, ...props }) => (
-            <h3 className="text-xl md:text-2xl font-extralight tracking-tight mt-5" {...props} />
-          ),
-          h4: ({ node, ...props }) => (
-            <h4 className="text-lg md:text-xl font-light tracking-tight mt-4" {...props} />
-          ),
-          p: ({ node, ...props }) => <p className="mt-3" {...props} />,
-          a: ({ node, ...props }) => (
-            <a
-              className="text-indigo-300 hover:text-indigo-200 underline underline-offset-2"
-              target={props.target ?? '_blank'}
-              rel={props.rel ?? 'noopener noreferrer'}
-              {...props}
-            />
-          ),
-          ul: ({ node, ...props }) => (
-            <ul className="list-disc list-inside space-y-1 mt-2" {...props} />
-          ),
-          ol: ({ node, ...props }) => (
-            <ol className="list-decimal list-inside space-y-1 mt-2" {...props} />
-          ),
-          li: ({ node, ...props }) => <li className="mt-1" {...props} />,
-          table: ({ node, ...props }) => (
-            <div className="overflow-x-auto mt-4">
-              <table className="w-full text-left border-collapse">{props.children}</table>
-            </div>
-          ),
-          thead: ({ node, ...props }) => <thead className="bg-white/5" {...props} />,
-          th: ({ node, ...props }) => (
-            <th className="px-3 py-2 text-sm font-medium border-b border-white/10" {...props} />
-          ),
-          td: ({ node, ...props }) => (
-            <td className="px-3 py-2 align-top border-b border-white/10" {...props} />
-          ),
-          input: ({ checked, ...props }) => (
-            // task list checkbox (read-only)
-            <input
-              type="checkbox"
-              checked={Boolean(checked)}
-              readOnly
-              className="mr-2 align-middle"
-              {...props}
-            />
-          ),
-          // react-markdown wraps a code block in <pre>, and only code spans come without one
-          code: ({ node: _node, className, ...props }) => (
-            <code
-              className={
-                className ??
-                'rounded-md bg-white/10 px-1.5 py-0.5 text-[0.9em] [pre_&]:bg-transparent [pre_&]:p-0'
-              }
-              {...props}
-            />
-          ),
-          pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-          blockquote: ({ node, ...props }) => (
-            <blockquote
-              className="border-l-4 border-white/15 pl-4 italic text-gray-300"
-              {...props}
-            />
-          ),
-          hr: ({ node, ...props }) => <hr className="my-6 border-white/10" {...props} />,
-          strong: ({ node, ...props }) => <strong className="font-semibold" {...props} />,
-          em: ({ node, ...props }) => <em className="italic" {...props} />,
-        }}
+        remarkPlugins={plugins.remark}
+        rehypePlugins={plugins.rehype}
+        components={components}
       >
-        {content || ''}
+        {content}
       </ReactMarkdown>
+    );
+  }, [content]);
+
+  useMarks(root, content, terms);
+
+  useEffect(() => {
+    if (!root.current) return;
+    onHeadings?.(Array.from(root.current.querySelectorAll<HTMLElement>('h1, h2, h3')));
+  }, [content, onHeadings]);
+
+  return (
+    <div ref={root} className="prose">
+      {rendered}
     </div>
   );
 };
 
-export default Markdown;
+export default memo(Markdown);

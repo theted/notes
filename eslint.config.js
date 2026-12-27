@@ -11,6 +11,14 @@ export default tseslint.config(
     rules: { 'no-undef': 'off' },
   },
   {
+    // Runs in the page as it is, before the app
+    files: ['frontend/public/*.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: { document: 'readonly', localStorage: 'readonly' },
+    },
+  },
+  {
     rules: {
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       'no-empty': ['error', { allowEmptyCatch: true }],

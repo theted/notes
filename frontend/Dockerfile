@@ -6,10 +6,8 @@ RUN npm ci
 COPY tsconfig.json ./
 COPY tsconfig.node.json ./
 COPY vite.config.ts ./
-# Without these Vite skips PostCSS, and the bundle ships no Tailwind CSS at all
-COPY postcss.config.cjs ./
-COPY tailwind.config.cjs ./
 COPY index.html ./
+COPY public ./public
 COPY src ./src
 RUN npm run build
 

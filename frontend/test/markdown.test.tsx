@@ -5,15 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import Markdown from '../src/components/Markdown';
-import { ToastProvider } from '../src/components/ui/toast';
 import { nodeText } from '../src/lib/nodeText';
 
-const html = (content: string) =>
-  renderToStaticMarkup(
-    <ToastProvider>
-      <Markdown content={content} />
-    </ToastProvider>,
-  );
+const html = (content: string) => renderToStaticMarkup(<Markdown content={content} />);
 
 describe('Markdown', () => {
   it('keeps a code span inside its sentence', () => {
