@@ -107,3 +107,40 @@ describe('the note list', () => {
     assert.deepEqual(Object.keys(brief).sort(), ['id', 'preview', 'title', 'updatedAt']);
   });
 });
+
+describe('creating a note with a key', () => {
+  const create = (content: string, createKey: string, options = {}) =>
+    call('POST', '/api/notes', { title: 'Keyed', content, createKey }, options);
+  const keyed = async () => (await titles()).filter((t) => t === 'Keyed').length;
+
+  it('makes it once, however often the request arrives', async () => {
+    const first = await create('typed', 'key-1');
+    assert.equal(first.status, 201);
+    const again = await create('typed and more', 'key-1');
+    assert.equal(again.status, 200);
+    assert.equal(again.json.id, first.json.id);
+    assert.equal(again.json.content, 'typed', 'what the note holds by now, not what was sent');
+    assert.equal(await keyed(), 1);
+  });
+
+  it('also when the requests overlap', async () => {
+    const all = await Promise.all(Array.from({ length: 6 }, () => create('x', 'key-2')));
+    assert.equal(new Set(all.map((r) => r.json.id)).size, 1);
+    assert.deepEqual(all.map((r) => r.status).sort(), [200, 200, 200, 200, 200, 201]);
+  });
+
+  it('keeps notebooks apart, and notes without a key too', async () => {
+    const mine = await create('mine', 'key-3');
+    const theirs = await create('theirs', 'key-3', { password: 'another notebook here' });
+    assert.equal(theirs.status, 201);
+    assert.notEqual(theirs.json.id, mine.json.id);
+    const before = await keyed();
+    for (let i = 0; i < 2; i++) await call('POST', '/api/notes', { title: 'Keyed', content: '' });
+    assert.equal(await keyed(), before + 2);
+  });
+
+  it('gives a new note one time for created and updated', async () => {
+    const { json } = await create('same moment', 'key-4');
+    assert.equal(json.createdAt, json.updatedAt);
+  });
+});

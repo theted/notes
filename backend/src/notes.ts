@@ -1,4 +1,4 @@
-import { literal } from 'sequelize';
+import { literal, UniqueConstraintError } from 'sequelize';
 import type { Note, NoteInput } from './types.js';
 import { NoteModel } from './orm.js';
 import { HttpError } from './errors.js';
@@ -62,15 +62,39 @@ export const listNotes = async (userId: number): Promise<Note[]> => {
   return rows.map(rowToNote).sort(newestFirst);
 };
 
-export const createNote = async (input: NoteInput, userId: number): Promise<Note> => {
+const findByKey = async (key: string, userId: number): Promise<Note | null> => {
+  const row = await NoteModel.findOne({ where: { user_id: userId, create_key: key } });
+  return row ? rowToNote(row) : null;
+};
+
+// With a `key`, asking again makes no second note: the answer is the first one, as it is by now
+export const createNote = async (
+  input: NoteInput,
+  userId: number,
+  key?: string,
+): Promise<{ note: Note; created: boolean }> => {
+  const existing = key === undefined ? null : await findByKey(key, userId);
+  if (existing) return { note: existing, created: false };
   assertTitle(input.title);
   await assertRoom(userId, input.content.length, 1);
-  const row = await NoteModel.create({
-    title: input.title,
-    content: input.content,
-    user_id: userId,
-  });
-  return rowToNote(row);
+  const time = nowIso();
+  try {
+    const row = await NoteModel.create({
+      title: input.title,
+      content: input.content,
+      user_id: userId,
+      create_key: key ?? null,
+      created_at: time,
+      updated_at: time,
+    });
+    return { note: rowToNote(row), created: true };
+  } catch (e) {
+    // The same request arrived twice at once, and the other one was first
+    const first =
+      e instanceof UniqueConstraintError && key !== undefined && (await findByKey(key, userId));
+    if (!first) throw e;
+    return { note: first, created: false };
+  }
 };
 
 // The note changed since the text being saved was read; `current` is what it holds now

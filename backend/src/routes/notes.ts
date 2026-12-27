@@ -13,6 +13,9 @@ const PREVIEW_CHARS = 180;
 const PREVIEW_SOURCE_CHARS = 2_000;
 
 const NoteSchema = z.object({ title: z.string().min(1), content: z.string().default('') });
+// createKey: any text that is unique to this new note. Sending the same one again answers 200 with
+// the note it made the first time.
+const NewNoteSchema = NoteSchema.extend({ createKey: z.string().min(1).max(100).optional() });
 // baseUpdatedAt: the updatedAt of the version being edited. If the note has changed since, the
 // answer is a 409 with the current note, and nothing is overwritten.
 const NoteUpdateSchema = NoteSchema.extend({ baseUpdatedAt: z.string().optional() });
@@ -44,7 +47,9 @@ notesRouter.get('/notes', requirePassword, async (req, res) => {
 });
 
 notesRouter.post('/notes', requirePassword, async (req, res) => {
-  res.status(201).json(await createNote(body(req, NoteSchema), req.userId));
+  const { createKey, ...input } = body(req, NewNoteSchema);
+  const { note, created } = await createNote(input, req.userId, createKey);
+  res.status(created ? 201 : 200).json(note);
 });
 
 notesRouter.get('/notes/:id', requirePassword, async (req, res) => {

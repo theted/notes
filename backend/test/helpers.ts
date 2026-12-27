@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 
@@ -21,7 +22,8 @@ export const startApp = async () => {
   const orm = await import('../src/orm.js');
   const { app } = await import('../src/app.js');
   await orm.initDb();
-  const server: Server = app.listen(0);
+  const server: Server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   const call = async (method: string, url: string, body?: unknown, options: CallOptions = {}) => {

@@ -1,6 +1,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { dir, startApp } from './helpers.js';
 
@@ -12,22 +13,29 @@ const express = (await import('express')).default;
 
 after(stop);
 
-describe('original_content schema upgrade', () => {
-  it('adds the column to an old notes table once and keeps existing rows', async () => {
+describe('upgrading an old database', () => {
+  it('adds the missing columns to the notes table once and keeps existing rows', async () => {
     const db = new orm.sequelize.constructor({
       dialect: 'sqlite',
       storage: path.join(dir, 'old.db'),
       logging: false,
     }) as typeof orm.sequelize;
-    await db.query('CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT, content TEXT)');
-    await db.query("INSERT INTO notes (title, content) VALUES ('t', 'c')");
+    await db.query(
+      'CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT, content TEXT, user_id INTEGER)',
+    );
+    await db.query(
+      "INSERT INTO notes (title, content, user_id) VALUES ('t', 'c', 1), ('t', 'd', 1)",
+    );
     const cols = async () =>
       ((await db.query('PRAGMA table_info(notes)'))[0] as { name: string }[]).map((c) => c.name);
     await orm.ensureColumns(db);
     await orm.ensureColumns(db);
-    assert.ok((await cols()).includes('original_content'));
-    const [rows] = await db.query('SELECT title, content, original_content FROM notes');
-    assert.deepEqual(rows, [{ title: 't', content: 'c', original_content: null }]);
+    assert.deepEqual((await cols()).slice(-2), ['original_content', 'create_key']);
+    const [rows] = await db.query('SELECT title, content, original_content, create_key FROM notes');
+    assert.deepEqual(rows, [
+      { title: 't', content: 'c', original_content: null, create_key: null },
+      { title: 't', content: 'd', original_content: null, create_key: null },
+    ]);
   });
 });
 
@@ -78,7 +86,8 @@ describe('async route errors', () => {
       throw new Error('db exploded');
     });
     a.use(errorHandler);
-    const s = a.listen(0);
+    const s = a.listen(0, '127.0.0.1');
+    await once(s, 'listening');
     const orig = console.error;
     console.error = () => {};
     try {

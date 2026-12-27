@@ -49,6 +49,8 @@ export class NoteModel extends Model<
   declare user_id: number;
   // Text from before the first remix, so a remix never destroys it; null when never remixed
   declare original_content: CreationOptional<string | null>;
+  // Chosen by the browser for a new note, so that asking twice makes one note; null without one
+  declare create_key: CreationOptional<string | null>;
   declare created_at: CreationOptional<string>;
   declare updated_at: CreationOptional<string>;
 }
@@ -60,6 +62,7 @@ NoteModel.init(
     content: { type: DataTypes.TEXT, allowNull: false },
     user_id: { type: DataTypes.INTEGER, allowNull: false },
     original_content: { type: DataTypes.TEXT, allowNull: true, defaultValue: null },
+    create_key: { type: DataTypes.TEXT, allowNull: true, defaultValue: null },
     // Older rows can hold SQLite's "YYYY-MM-DD HH:MM:SS" instead of ISO; read them with toIso
     created_at: { type: DataTypes.TEXT, allowNull: false, defaultValue: nowIso },
     updated_at: { type: DataTypes.TEXT, allowNull: false, defaultValue: nowIso },
@@ -103,8 +106,14 @@ NoteModel.beforeUpdate((note) => {
 // There's no migration system and sync() never alters existing tables, so add columns by hand
 export const ensureColumns = async (db: Sequelize = sequelize) => {
   const [cols] = await db.query('PRAGMA table_info(notes)');
-  const has = (cols as { name: string }[]).some((c) => c.name === 'original_content');
-  if (!has) await db.query('ALTER TABLE notes ADD COLUMN original_content TEXT');
+  const names = (cols as { name: string }[]).map((c) => c.name);
+  for (const name of ['original_content', 'create_key']) {
+    if (!names.includes(name)) await db.query(`ALTER TABLE notes ADD COLUMN ${name} TEXT`);
+  }
+  // Not among the model's indexes: sync() would want it before the column is there
+  await db.query(
+    'CREATE UNIQUE INDEX IF NOT EXISTS notes_user_id_create_key ON notes (user_id, create_key)',
+  );
 };
 
 // PASSWORD opens a ready-made notebook, with a welcome note if the database is new. The value in
