@@ -41,8 +41,9 @@ describe('remix keeps the original', () => {
 
     await notes.remixNoteContent(id, 'remix one', uid);
     const second = await notes.remixNoteContent(id, 'remix two', uid);
-    assert.equal(second?.content, 'remix two');
-    assert.equal(second?.originalContent, 'first text');
+    assert.ok(second && !('conflict' in second));
+    assert.equal(second.content, 'remix two');
+    assert.equal(second.originalContent, 'first text');
 
     // survives a "reload": a fresh GET still has it
     const fetched = await call('GET', `/api/notes/${id}`);

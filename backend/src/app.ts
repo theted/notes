@@ -194,6 +194,9 @@ app.get(
 );
 
 const NoteSchema = z.object({ title: z.string().min(1), content: z.string().default('') });
+// baseUpdatedAt: the updatedAt of the version being edited. If the note has changed since, the
+// answer is a 409 with the current note, and nothing is overwritten.
+const NoteUpdateSchema = NoteSchema.extend({ baseUpdatedAt: z.string().optional() });
 
 app.post(
   '/api/notes',
@@ -215,11 +218,19 @@ app.put(
     const userId = req.userId;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid id' });
-    const parse = NoteSchema.safeParse(req.body);
+    const parse = NoteUpdateSchema.safeParse(req.body);
     if (!parse.success)
       return res.status(400).json({ error: 'Invalid payload', details: parse.error.flatten() });
-    const note = await updateNote(id, parse.data, userId);
+    const { baseUpdatedAt, ...input } = parse.data;
+    const note = await updateNote(id, input, userId, baseUpdatedAt);
     if (!note) return res.status(404).json({ error: 'Not found' });
+    if ('conflict' in note) {
+      return res.status(409).json({
+        error: 'Note changed',
+        message: 'This note was changed somewhere else since you opened it.',
+        note: note.current,
+      });
+    }
     res.json(note);
   }),
 );
@@ -281,8 +292,15 @@ app.post(
     try {
       const remixed = await remixContent(current.content, parse.data.persona);
       // The pre-remix text is kept server-side (original_content), so "Original" survives a reload
-      const updated = await remixNoteContent(id, remixed, userId);
+      const updated = await remixNoteContent(id, remixed, userId, current.content);
       if (!updated) throw new Error('Failed to update');
+      if ('conflict' in updated) {
+        return res.status(409).json({
+          error: 'Note changed',
+          message: "You edited this note while it was being remixed, so the remix wasn't saved.",
+          note: updated.current,
+        });
+      }
       res.json(updated);
     } catch (e) {
       await refundRemix(subjects, quota.day).catch((err) =>

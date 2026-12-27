@@ -38,3 +38,61 @@ describe('note times', () => {
     assert.equal(list[0].updatedAt, '2026-03-01T12:00:00.000Z');
   });
 });
+
+describe('saving over a newer version', () => {
+  const create = async (content: string) =>
+    (await call('POST', '/api/notes', { title: 'T', content })).json as {
+      id: number;
+      updatedAt: string;
+    };
+  const save = (id: number, content: string, baseUpdatedAt?: string) =>
+    call('PUT', `/api/notes/${id}`, { title: 'T', content, baseUpdatedAt });
+
+  it('refuses a save that started from an older version, and hands back the current note', async () => {
+    const { id, updatedAt } = await create('v1');
+    assert.equal((await save(id, 'from the phone', updatedAt)).status, 200);
+    const stale = await save(id, 'from the laptop', updatedAt);
+    assert.equal(stale.status, 409);
+    assert.equal(stale.json.note.content, 'from the phone');
+    assert.equal((await call('GET', `/api/notes/${id}`)).json.content, 'from the phone');
+    // Told about the newer version, the laptop can still choose its own text
+    assert.equal((await save(id, 'from the laptop', stale.json.note.updatedAt)).status, 200);
+  });
+
+  it('lets only one of two saves from the same version through', async () => {
+    const { id, updatedAt } = await create('v1');
+    const saves = await Promise.all([save(id, 'a', updatedAt), save(id, 'b', updatedAt)]);
+    assert.deepEqual(saves.map((s) => s.status).sort(), [200, 409]);
+  });
+
+  it('works as before without a base version', async () => {
+    const { id } = await create('v1');
+    assert.equal((await save(id, 'v2')).status, 200);
+    assert.equal((await save(id, 'v3')).json.content, 'v3');
+  });
+
+  it("doesn't touch the time when nothing changed", async () => {
+    const { id, updatedAt } = await create('same');
+    assert.equal((await save(id, 'same')).json.updatedAt, updatedAt);
+  });
+
+  it('works on a row that still has the old time format', async () => {
+    const { id } = await create('v1');
+    await orm.NoteModel.update({ updated_at: '2026-03-01 12:00:00' }, { where: { id } });
+    const { updatedAt } = (await call('GET', `/api/notes/${id}`)).json;
+    assert.equal((await save(id, 'v2', updatedAt)).status, 200);
+  });
+
+  it("doesn't let a slow remix overwrite an edit made meanwhile", async () => {
+    const { userId } = (await call('GET', '/api/auth')).json;
+    const { remixNoteContent } = await import('../src/notes.js');
+    const { id } = await create('before');
+    await save(id, 'edited while the AI was busy');
+    const result = await remixNoteContent(id, 'remixed', userId, 'before');
+    assert.ok(result && 'conflict' in result);
+    assert.equal(
+      (await call('GET', `/api/notes/${id}`)).json.content,
+      'edited while the AI was busy',
+    );
+  });
+});

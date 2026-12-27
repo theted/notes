@@ -3,7 +3,7 @@ import type { Note, NoteInput } from './types.js';
 import { NoteModel } from './orm.js';
 import { HttpError } from './asyncHandler.js';
 import { rankNotes, type SearchHit } from './search.js';
-import { toIso } from './time.js';
+import { nowIso, toIso } from './time.js';
 
 export const TITLE_MAX_CHARS = 500;
 // The most a notebook can hold. Far more than a person types: 20 MB is some 3,000 pages of plain text.
@@ -77,34 +77,64 @@ export const createNote = async (input: NoteInput, userId: number): Promise<Note
   return rowToNote(row);
 };
 
+// The note changed since the text being saved was read; `current` is what it holds now
+export type Conflict = { conflict: true; current: Note };
+
+// Writes only if the row still is what was read, so nothing saved in between gets lost
+const writeIfUnchanged = async (
+  row: NoteModel,
+  values: Partial<Pick<NoteModel, 'title' | 'content' | 'original_content'>>,
+): Promise<Note | Conflict | null> => {
+  const where = { id: row.id, user_id: row.user_id, updated_at: row.updated_at };
+  const [written] = await NoteModel.update({ ...values, updated_at: nowIso() }, { where });
+  const current = await getNote(row.id, row.user_id);
+  if (!current) return null;
+  return written ? current : { conflict: true, current };
+};
+
+// `base` is the updatedAt of the version the edit started from. Without it, the last save wins.
 export const updateNote = async (
   id: number,
   input: NoteInput,
   userId: number,
-): Promise<Note | null> => {
+  base?: string,
+): Promise<Note | Conflict | null> => {
   const row = await NoteModel.findOne({ where: { id, user_id: userId } });
   if (!row) return null;
+  // Nothing to write: don't move the note to the top of the list for it
+  if (input.title === row.title && input.content === row.content) return rowToNote(row);
+  if (base !== undefined && base !== toIso(row.updated_at)) {
+    return { conflict: true, current: rowToNote(row) };
+  }
   // Titles saved before there was a limit may stay as they are
   if (input.title !== row.title) assertTitle(input.title);
   await assertRoom(userId, input.content.length - row.content.length);
-  row.title = input.title;
-  row.content = input.content;
-  await row.save();
-  return rowToNote(row);
+  const saved = await writeIfUnchanged(row, { title: input.title, content: input.content });
+  // Someone else saved during this very request; without a base, the last one still wins
+  if (saved && 'conflict' in saved && base === undefined) {
+    return updateNote(id, input, userId);
+  }
+  return saved;
 };
 
-// Stores a remix result, keeping the text from before the first remix (later remixes keep it)
+// Stores a remix result, keeping the text from before the first remix (later remixes keep it).
+// `remixedFrom` is the text the AI was given: if the note says something else by now, the remix
+// would overwrite an edit, so it isn't stored.
 export const remixNoteContent = async (
   id: number,
   remixed: string,
   userId: number,
-): Promise<Note | null> => {
+  remixedFrom?: string,
+): Promise<Note | Conflict | null> => {
   const row = await NoteModel.findOne({ where: { id, user_id: userId } });
   if (!row) return null;
-  row.original_content = row.original_content ?? row.content;
-  row.content = remixed;
-  await row.save();
-  return rowToNote(row);
+  if (remixedFrom !== undefined && row.content !== remixedFrom) {
+    return { conflict: true, current: rowToNote(row) };
+  }
+  return writeIfUnchanged(row, {
+    original_content: row.original_content ?? row.content,
+    content: remixed,
+  });
 };
 
 // Swaps content and original_content in one save, so restoring never destroys anything (hand
