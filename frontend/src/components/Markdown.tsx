@@ -2,13 +2,74 @@ import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
-import 'highlight.js/styles/github-dark.css';
+import { nodeText } from '../lib/nodeText';
 import { useToast } from './ui/toast';
 
 type Props = { content: string };
 
-const Markdown: React.FC<Props> = ({ content }) => {
+const LANGUAGES: Record<string, string> = {
+  js: 'JavaScript',
+  javascript: 'JavaScript',
+  ts: 'TypeScript',
+  typescript: 'TypeScript',
+  tsx: 'TSX',
+  jsx: 'JSX',
+  json: 'JSON',
+  bash: 'Bash',
+  sh: 'Shell',
+  zsh: 'Shell',
+  yaml: 'YAML',
+  yml: 'YAML',
+  md: 'Markdown',
+  markdown: 'Markdown',
+  html: 'HTML',
+  css: 'CSS',
+  sql: 'SQL',
+};
+
+const CodeBlock = ({ children }: { children?: React.ReactNode }) => {
   const { show } = useToast();
+  const [copied, setCopied] = React.useState(false);
+  const className = React.isValidElement<{ className?: string }>(children)
+    ? children.props.className
+    : undefined;
+  const langRaw = (/language-([\w-]+)/.exec(className ?? '')?.[1] ?? '').toLowerCase();
+  const lang = LANGUAGES[langRaw] ?? langRaw.toUpperCase();
+  const onCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(nodeText(children));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+      show({
+        title: 'Copied to clipboard',
+        description: lang ? `Code (${lang}) copied` : 'Code copied',
+      });
+    } catch {}
+  };
+  return (
+    <div className="relative group mt-3">
+      {lang ? (
+        <div className="absolute left-2 top-2 z-10 rounded-md border border-white/10 bg-black/60 px-2 py-0.5 text-xs text-gray-300">
+          {lang}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        onClick={onCopy}
+        className="absolute right-2 top-2 z-10 rounded-md border border-white/10 bg-black/60 px-2 py-1 text-xs text-gray-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition"
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+      <pre
+        className={`rounded-xl bg-black/60 ring-1 ring-white/10 p-4 overflow-x-auto ${lang ? 'pt-10' : ''}`}
+      >
+        {children}
+      </pre>
+    </div>
+  );
+};
+
+const Markdown: React.FC<Props> = ({ content }) => {
   return (
     <div className="markdown space-y-4 leading-7 text-gray-200 mt-6">
       <ReactMarkdown
@@ -38,14 +99,16 @@ const Markdown: React.FC<Props> = ({ content }) => {
               {...props}
             />
           ),
-          ul: ({ node, ...props }) => <ul className="list-disc list-inside space-y-1 mt-2" {...props} />,
-          ol: ({ node, ...props }) => <ol className="list-decimal list-inside space-y-1 mt-2" {...props} />,
+          ul: ({ node, ...props }) => (
+            <ul className="list-disc list-inside space-y-1 mt-2" {...props} />
+          ),
+          ol: ({ node, ...props }) => (
+            <ol className="list-decimal list-inside space-y-1 mt-2" {...props} />
+          ),
           li: ({ node, ...props }) => <li className="mt-1" {...props} />,
           table: ({ node, ...props }) => (
             <div className="overflow-x-auto mt-4">
-              <table className="w-full text-left border-collapse">
-                {props.children}
-              </table>
+              <table className="w-full text-left border-collapse">{props.children}</table>
             </div>
           ),
           thead: ({ node, ...props }) => <thead className="bg-white/5" {...props} />,
@@ -57,72 +120,30 @@ const Markdown: React.FC<Props> = ({ content }) => {
           ),
           input: ({ checked, ...props }) => (
             // task list checkbox (read-only)
-            <input type="checkbox" checked={Boolean(checked)} readOnly className="mr-2 align-middle" {...props} />
+            <input
+              type="checkbox"
+              checked={Boolean(checked)}
+              readOnly
+              className="mr-2 align-middle"
+              {...props}
+            />
           ),
-          code: ({ inline, className, children, ...props }) => {
-            if (inline) {
-              return (
-                <code className="rounded-md bg-white/10 px-1.5 py-0.5 text-[0.9em]" {...props}>
-                  {children}
-                </code>
-              );
-            }
-            const text = String(children ?? '');
-            const langMatch = /language-([\w-]+)/.exec(className || '');
-            const langRaw = (langMatch?.[1] || '').toLowerCase();
-            const lang =
-              {
-                js: 'JavaScript',
-                javascript: 'JavaScript',
-                ts: 'TypeScript',
-                typescript: 'TypeScript',
-                tsx: 'TSX',
-                jsx: 'JSX',
-                json: 'JSON',
-                bash: 'Bash',
-                sh: 'Shell',
-                zsh: 'Shell',
-                yaml: 'YAML',
-                yml: 'YAML',
-                md: 'Markdown',
-                markdown: 'Markdown',
-                html: 'HTML',
-                css: 'CSS',
-                sql: 'SQL',
-              }[langRaw] || (langRaw ? langRaw.toUpperCase() : undefined);
-            const [copied, setCopied] = React.useState(false);
-            const onCopy = async () => {
-              try {
-                await navigator.clipboard.writeText(text);
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1200);
-                show({ title: 'Copied to clipboard', description: lang ? `Code (${lang}) copied` : 'Code copied' });
-              } catch {}
-            };
-            return (
-              <div className="relative group">
-                {lang ? (
-                  <div className="absolute left-2 top-2 z-10 rounded-md border border-white/10 bg-black/60 px-2 py-0.5 text-xs text-gray-300">
-                    {lang}
-                  </div>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={onCopy}
-                  className="absolute right-2 top-2 z-10 rounded-md border border-white/10 bg-black/60 px-2 py-1 text-xs text-gray-200 opacity-0 group-hover:opacity-100 transition"
-                >
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-                <pre className="rounded-xl bg-black/60 ring-1 ring-white/10 p-4 overflow-x-auto">
-                  <code className={className} {...props}>
-                    {children}
-                  </code>
-                </pre>
-              </div>
-            );
-          },
+          // react-markdown wraps a code block in <pre>, and only code spans come without one
+          code: ({ node: _node, className, ...props }) => (
+            <code
+              className={
+                className ??
+                'rounded-md bg-white/10 px-1.5 py-0.5 text-[0.9em] [pre_&]:bg-transparent [pre_&]:p-0'
+              }
+              {...props}
+            />
+          ),
+          pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
           blockquote: ({ node, ...props }) => (
-            <blockquote className="border-l-4 border-white/15 pl-4 italic text-gray-300" {...props} />
+            <blockquote
+              className="border-l-4 border-white/15 pl-4 italic text-gray-300"
+              {...props}
+            />
           ),
           hr: ({ node, ...props }) => <hr className="my-6 border-white/10" {...props} />,
           strong: ({ node, ...props }) => <strong className="font-semibold" {...props} />,

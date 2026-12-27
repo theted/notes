@@ -67,22 +67,20 @@ const MarkdownExcerpt: React.FC<Props> = ({ content }) => {
             td: ({ node, ...props }) => (
               <td className="px-2 py-1 border-b border-white/10" {...props} />
             ),
-            code: ({ inline, className, children, ...props }) => {
-              if (inline) {
-                return (
-                  <code className="rounded bg-white/10 px-1 py-0.5 text-[0.85em]" {...props}>
-                    {children}
-                  </code>
-                );
-              }
-              return (
-                <pre className="rounded-xl bg-black/50 ring-1 ring-white/10 p-3 overflow-auto max-h-96">
-                  <code className={className} {...props}>
-                    {children}
-                  </code>
-                </pre>
-              );
-            },
+            code: ({ node: _node, className, ...props }) => (
+              <code
+                className={
+                  className ??
+                  'rounded bg-white/10 px-1 py-0.5 text-[0.85em] [pre_&]:bg-transparent [pre_&]:p-0'
+                }
+                {...props}
+              />
+            ),
+            pre: ({ children }) => (
+              <pre className="rounded-xl bg-black/50 ring-1 ring-white/10 p-3 overflow-auto max-h-96 mt-2">
+                {children}
+              </pre>
+            ),
             blockquote: ({ node, ...props }) => (
               <blockquote className="border-l-4 border-white/10 pl-3 italic" {...props} />
             ),

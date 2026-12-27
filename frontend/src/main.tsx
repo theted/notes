@@ -14,6 +14,7 @@ import { queryClient } from './queryClient';
 const ReactQueryDevtoolsLazy = React.lazy(() =>
   import('@tanstack/react-query-devtools').then((m) => ({ default: m.ReactQueryDevtools })),
 );
+import 'highlight.js/styles/github-dark.css';
 import './index.css';
 import { ToastProvider } from './components/ui/toast';
 
