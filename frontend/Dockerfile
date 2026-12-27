@@ -1,7 +1,8 @@
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
-COPY package.json ./
-RUN npm install
+# npm ci installs exactly what the lockfile lists; `npm run lock` in the repo root refreshes it
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY tsconfig.json ./
 COPY tsconfig.node.json ./
 COPY vite.config.ts ./
