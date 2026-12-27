@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import type { SaveState } from '../lib/autosave';
 
-type Props = { state: SaveState | null; idle: string };
+type Props = { state: SaveState | null; kept: boolean; idle: string };
 
 // One quiet line saying where the text is. Only trouble gets announced to screen readers; "Saved"
 // after every pause would drown out the writing.
-const SaveStatus = ({ state, idle }: Props) => {
+const SaveStatus = ({ state, kept, idle }: Props) => {
   // Fast saves would flicker, so "Saving" shows only when one takes a while
   const [slow, setSlow] = useState(false);
   const saving = state?.kind === 'saving';
@@ -20,7 +20,9 @@ const SaveStatus = ({ state, idle }: Props) => {
 
   const trouble =
     state?.kind === 'retrying'
-      ? 'Not saved yet. Your text is kept on this device'
+      ? kept
+        ? 'Not saved yet. Your text is kept on this device'
+        : 'Not saved yet. Leave this tab open'
       : state?.kind === 'refused'
         ? `Not saved. ${state.message}`
         : state?.kind === 'conflict'

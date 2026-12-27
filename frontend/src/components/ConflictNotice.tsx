@@ -2,16 +2,19 @@ import React from 'react';
 import type { Saved } from '../lib/autosave';
 import Button from './Button';
 
-type Props = { theirs: Saved; onKeep: (side: 'mine' | 'theirs') => void };
+type Props = { theirs: Saved; kept: boolean; onKeep: (side: 'mine' | 'theirs') => void };
 
-const ConflictNotice = ({ theirs, onKeep }: Props) => (
+const ConflictNotice = ({ theirs, kept, onKeep }: Props) => (
   <section
     aria-label="Two versions"
     className="mb-8 rounded-xl border-2 border-danger p-4 text-[0.9375rem] leading-normal open:p-5"
   >
     <h2 className="font-bold">This note was changed somewhere else while you were writing</h2>
     <p className="mt-1">
-      Your text is below and is kept on this device. Which version should stay?
+      {kept
+        ? 'Your text is below and is kept on this device.'
+        : 'Your text is below, and only there: leave this tab open until you have chosen.'}{' '}
+      Which version should stay?
     </p>
     <details className="mt-2">
       <summary className="w-fit rounded text-petrol">Show the other version</summary>

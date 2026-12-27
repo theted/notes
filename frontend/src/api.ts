@@ -1,4 +1,4 @@
-const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api';
+const BASE = (import.meta.env?.VITE_API_BASE as string | undefined) ?? '/api';
 
 const readPassword = (): string | null => {
   try {
@@ -105,18 +105,29 @@ export const fetchNote = async (id: number): Promise<Note> => {
   return res.json();
 };
 
-export const createNote = async (title: string, content: string): Promise<Note> => {
-  const res = await fetch(`${BASE}/notes`, {
-    method: 'POST',
+// Browsers cap what may still be sent while a page closes at 64 KB
+const KEEPALIVE_MAX = 60_000;
+const sending = (method: 'POST' | 'PUT', value: object): RequestInit => {
+  const body = JSON.stringify(value);
+  return {
+    method,
     headers: withPassword({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ title, content }),
-  });
+    body,
+    keepalive: new Blob([body]).size < KEEPALIVE_MAX,
+  };
+};
+
+// `createKey` is made up for this new note. Sending the same one again makes no second note: the
+// answer is the one from the first time, as it is by now.
+export const createNote = async (
+  title: string,
+  content: string,
+  createKey: string,
+): Promise<Note> => {
+  const res = await fetch(`${BASE}/notes`, sending('POST', { title, content, createKey }));
   await assertOk(res, 'Create failed');
   return res.json();
 };
-
-// Browsers cap what may still be sent while a page closes at 64 KB
-const KEEPALIVE_MAX = 60_000;
 
 // `base` is the updatedAt of the version the edit started from. If the note is newer than that by
 // now, this throws a ConflictError and nothing is overwritten.
@@ -124,15 +135,12 @@ export const updateNote = async (
   id: number,
   title: string,
   content: string,
-  base?: string,
+  base: string,
 ): Promise<Note> => {
-  const body = JSON.stringify({ title, content, baseUpdatedAt: base });
-  const res = await fetch(`${BASE}/notes/${id}`, {
-    method: 'PUT',
-    headers: withPassword({ 'Content-Type': 'application/json' }),
-    body,
-    keepalive: new Blob([body]).size < KEEPALIVE_MAX,
-  });
+  const res = await fetch(
+    `${BASE}/notes/${id}`,
+    sending('PUT', { title, content, baseUpdatedAt: base }),
+  );
   await assertOk(res, 'Update failed');
   return res.json();
 };

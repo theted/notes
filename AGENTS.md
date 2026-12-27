@@ -23,15 +23,16 @@ What the repo looks like, how the parts work together, and what to run before a 
 
 - `components/Book.tsx` is the shell for every route: the cover (sign-in, or the list) and the page next to it. It never unmounts, so the search and the scroll position survive.
 - `components/NotePage.tsx` shows one note. `hooks/useWriting.ts` goes between reading and writing, `hooks/useNoteActions.ts` remixes and deletes.
-- `lib/autosave.ts` decides when to save, `lib/session.ts` keeps it going after the page is left, and `lib/drafts.ts` keeps unsaved text on the device.
+- `lib/autosave.ts` decides when to save, `lib/session.ts` keeps it going after the page is left, `lib/drafts.ts` keeps unsaved text on the device, and `lib/tabs.ts` says which other tabs are open.
 - `lib/editing.ts` holds the text edits (lists, bold, tasks) as pure functions; `lib/places.ts` maps between rendered text and Markdown.
 - `config/voices.ts`: the remix voices. `config/shortcuts.ts`: what the shortcuts dialog lists.
 - `index.css`: the colours, the type sizes and the look of a rendered note.
 
 ## Rules that aren't obvious
 
-- **Saving:** send `baseUpdatedAt` with every update. The server answers 409 with the current note if it changed since, and nothing is overwritten.
-- **Stored browser data:** `password`, `userId`, `notes-theme`, `notes-rq-cache-v2`, `noteDraft:<id>`, `noteCursorStart:<id>` and `noteCursorEnd:<id>`. Signing out clears all but the theme.
+- **Saving:** send `baseUpdatedAt` with every update. The server answers 409 with the current note if it changed since, and nothing is overwritten. A new note takes a `createKey`, and the same key never makes a second note.
+- **Unsaved text belongs to the tab it was typed in.** Another tab only takes it over once that tab has closed. Signing out asks first if any tab has text that can't be saved, and so does closing the tab.
+- **Stored browser data:** `password`, `userId`, `notes-theme`, `notes-rq-cache-v2`, `noteDraft:<id>:<tab>`, `noteCursorStart:<id>` and `noteCursorEnd:<id>`. Signing out clears all but the theme.
 - **Rendering notes:** raw HTML in a note is never rendered (`skipHtml`). `frontend/nginx.conf` sends a Content-Security-Policy without inline scripts, which is why `public/theme.js` is a file. nginx drops inherited headers in any location that has its own `add_header`, so they are repeated.
 - **Light and dark:** use the colour tokens in `index.css`. The theme button sets `data-theme` on `<html>`; setting `color-scheme` from JavaScript doesn't work, because the build turns `light-dark()` into variables.
 - **Yellow** marks what was searched for, and nothing else.

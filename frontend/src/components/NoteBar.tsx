@@ -10,6 +10,8 @@ import { BackIcon } from './icons';
 type Props = {
   editing: boolean;
   saveState: SaveState | null;
+  // Whether text that isn't saved is at least on this device
+  kept: boolean;
   // What the status line says while there's nothing to report
   idle: string;
   text: string;
@@ -45,7 +47,7 @@ const NoteBar = (props: Props) => (
     </Button>
     <div className="mx-auto flex w-full max-w-[41rem] min-w-0 items-center gap-1">
       <div className="min-w-0 flex-1">
-        <SaveStatus state={props.saveState} idle={props.idle} />
+        <SaveStatus state={props.saveState} kept={props.kept} idle={props.idle} />
       </div>
       {props.editing ? (
         <Button look="solid" onClick={props.onDone} title={`${MOD} Space`}>

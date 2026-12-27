@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { Note } from '../api';
 import { useAuth } from '../auth/AuthContext';
@@ -7,7 +7,16 @@ import { useNoteList } from '../hooks/useNoteList';
 import { useShortcuts } from '../hooks/useShortcuts';
 import { useStable } from '../hooks/useStable';
 import { useVoiceCycle } from '../hooks/useVoiceCycle';
-import { flushAll, hasUnsaved, recoverDrafts } from '../lib/session';
+import { DRAFT_SETTLED_MS } from '../lib/drafts';
+import {
+  flushAll,
+  hasOwnText,
+  hasUnsaved,
+  hasUnsavedHere,
+  recoverDrafts,
+  saveEverywhere,
+} from '../lib/session';
+import { onTabClosed } from '../lib/tabs';
 import { useTheme } from '../lib/theme';
 import { cn } from '../lib/utils';
 import Button from './Button';
@@ -200,11 +209,16 @@ const Book = () => {
     logout();
   };
   const askSignOut = async () => {
-    await flushAll();
-    if (hasUnsaved()) setAskingLeave(true);
+    // Without an answer from the server, what's on this device decides
+    const slow = new Promise<boolean>((resolve) => setTimeout(() => resolve(hasUnsaved()), 5_000));
+    if (await Promise.race([saveEverywhere(), slow])) setAskingLeave(true);
     else signOut();
   };
   const onSignedOut = useStable(() => {
+    if (hasUnsaved()) {
+      setAskingLeave(true);
+      return;
+    }
     show({ title: 'You were signed out.', description: 'Enter your password again.' });
     signOut();
   });
@@ -212,7 +226,8 @@ const Book = () => {
     if (isAuthed && list.signedOut) onSignedOut();
   }, [isAuthed, list.signedOut, onSignedOut]);
 
-  // Opening the notebook: text a closed tab left behind is saved, and typing searches right away
+  // Text that closed tabs left behind is saved
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const recover = useStable(async () => {
     const { saved, differing } = await recoverDrafts();
     if (saved.length) {
@@ -221,9 +236,12 @@ const Book = () => {
         description: `${saved.map((title) => `“${title}”`).join(', ')}.`,
       });
     }
-    if (differing.length) {
+    // The note that is open shows both versions itself
+    if (openId !== null && hasOwnText(openId)) redraw();
+    const [other] = differing.filter(({ id }) => id !== openId);
+    if (other) {
       show({
-        title: `“${differing[0]}” has text on this device that differs from the saved note.`,
+        title: `“${other.title}” has text on this device that differs from the saved note.`,
         description: 'Open it to choose.',
       });
     }
@@ -234,23 +252,45 @@ const Book = () => {
   });
   useEffect(() => {
     if (!isAuthed) return;
+    const again = () => void recover();
+    const onShown = () => document.visibilityState === 'visible' && again();
+    again();
+    // Where the browser can't say which tabs are open, fresh drafts have to wait first
+    const timer = window.setTimeout(again, DRAFT_SETTLED_MS + 5_000);
+    const unsubscribe = onTabClosed(again);
+    document.addEventListener('visibilitychange', onShown);
+    window.addEventListener('online', again);
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onShown);
+      window.removeEventListener('online', again);
+    };
+  }, [isAuthed, recover]);
+
+  // Opening the notebook: typing searches right away
+  useEffect(() => {
+    if (!isAuthed) return;
     preloadMarkdown();
     if (hasFinePointer()) focusSearch();
-    void recover();
-    // Once more for drafts too fresh to touch the first time
-    const timer = window.setTimeout(() => void recover(), 35_000);
-    return () => window.clearTimeout(timer);
-  }, [isAuthed, recover, focusSearch]);
+  }, [isAuthed, focusSearch]);
 
-  // The last chance to save before the tab goes away
+  // The last chance to save before the tab goes away. While something isn't saved, the browser asks.
   useEffect(() => {
     const save = () => void flushAll();
     const onHidden = () => document.visibilityState === 'hidden' && save();
+    const ask = (e: BeforeUnloadEvent) => {
+      if (!hasUnsavedHere()) return;
+      save();
+      e.preventDefault();
+    };
     document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('beforeunload', ask);
     window.addEventListener('pagehide', save);
     window.addEventListener('notes:save', save);
     return () => {
       document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('beforeunload', ask);
       window.removeEventListener('pagehide', save);
       window.removeEventListener('notes:save', save);
     };
@@ -360,7 +400,8 @@ const Book = () => {
         title="Some of your text isn't saved yet"
       >
         <p className="mt-2 text-soft">
-          It hasn't reached the server and is only on this device. Signing out removes it.
+          It hasn't reached the server and is only on this device, here or in another tab. Signing
+          out removes it.
         </p>
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           <Button onClick={() => setAskingLeave(false)}>Stay signed in</Button>

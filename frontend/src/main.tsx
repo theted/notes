@@ -6,6 +6,9 @@ import { AuthProvider } from './auth/AuthContext';
 import Book from './components/Book';
 import { ToastProvider } from './components/toast';
 import useVisitCounter from './hooks/useVisitCounter';
+import { watchDrafts } from './lib/drafts';
+import { flushAll, hasUnsavedHere } from './lib/session';
+import { joinTabs } from './lib/tabs';
 import { queryClient } from './queryClient';
 import './index.css';
 
@@ -20,21 +23,30 @@ const App = () => {
   return <Book />;
 };
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <ToastProvider>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-          {Devtools && (
-            <React.Suspense fallback={null}>
-              <Devtools initialIsOpen={false} buttonPosition="bottom-right" />
-            </React.Suspense>
-          )}
-        </ToastProvider>
-      </AuthProvider>
-    </QueryClientProvider>
-  </React.StrictMode>,
-);
+const render = () =>
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <ToastProvider>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+            {Devtools && (
+              <React.Suspense fallback={null}>
+                <Devtools initialIsOpen={false} buttonPosition="bottom-right" />
+              </React.Suspense>
+            )}
+          </ToastProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </React.StrictMode>,
+  );
+
+// First find out which other tabs are open: whether a note opens with text that was left on this
+// device depends on it. This takes a moment, not a request.
+watchDrafts();
+void joinTabs(async () => {
+  await flushAll();
+  return hasUnsavedHere();
+}).finally(render);

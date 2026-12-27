@@ -1,4 +1,5 @@
 import { QueryClient, dehydrate, hydrate, type DehydratedState } from '@tanstack/react-query';
+import { isPasswordCurrent } from './api';
 
 const STORAGE_KEY = 'notes-rq-cache-v2';
 // Written by earlier versions of the app: other fields, and dates that can't be read
@@ -47,6 +48,8 @@ let persistTimer: number | undefined;
 const schedulePersist = () => {
   window.clearTimeout(persistTimer);
   persistTimer = window.setTimeout(() => {
+    // Another tab signed out: these notes aren't to be kept on this device any more
+    if (!isPasswordCurrent()) return;
     try {
       const state = dehydrate(queryClient, {
         // Search results go stale at once and would only fill the storage up

@@ -183,6 +183,7 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
       <NoteBar
         editing={editing}
         saveState={writing.saveState}
+        kept={writing.kept}
         idle={note && !editing ? editedAt(note.updatedAt) : 'Saves as you type'}
         text={text}
         menu={menu}
@@ -195,7 +196,9 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
       />
 
       <article className="relative mx-auto max-w-[41rem] pt-4 pb-24 open:pt-8">
-        {writing.conflict && <ConflictNotice theirs={writing.conflict} onKeep={writing.keep} />}
+        {writing.conflict && (
+          <ConflictNotice theirs={writing.conflict} kept={writing.kept} onKeep={writing.keep} />
+        )}
         {remixOpen && !editing && (
           <RemixPanel
             onPick={(voice) => {

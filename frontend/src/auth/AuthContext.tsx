@@ -57,7 +57,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if ((e.key !== null && e.key !== 'password') || isPasswordCurrent()) return;
-      void flushAll().finally(() => window.location.reload());
+      // Text that can't be saved was asked about over there
+      void flushAll().finally(() => {
+        forgetSessions();
+        window.location.reload();
+      });
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);

@@ -21,6 +21,7 @@ type Options = {
 };
 
 const NO_STATE = () => null;
+const KEPT = () => true;
 const NO_SUBSCRIPTION = () => () => {};
 const NOTHING = { title: '', content: '' };
 
@@ -41,6 +42,7 @@ export const useWriting = (options: Options) => {
     session?.subscribe ?? NO_SUBSCRIPTION,
     session?.state ?? NO_STATE,
   );
+  const kept = useSyncExternalStore(session?.subscribe ?? NO_SUBSCRIPTION, session?.isKept ?? KEPT);
   const conflict = saveState?.kind === 'conflict' ? saveState.theirs : null;
   const editing = session !== null && (!finishing || conflict !== null || !note);
 
@@ -190,6 +192,8 @@ export const useWriting = (options: Options) => {
     // Null until something was typed: "Saved" means nothing before that
     saveState: session?.isTouched() ? saveState : null,
     conflict,
+    // Whether what isn't saved is at least on this device
+    kept,
     start,
     version,
     begin,

@@ -24,13 +24,15 @@ type Options = {
   // The version on the server, or null for a note that doesn't exist yet
   base: string | null;
   save: (text: Text, base: string | null) => Promise<SaveResult>;
-  // Called with the text whenever it isn't on the server yet, and with null once it is
-  onDraft?: (draft: (Text & { base: string | null }) | null) => void;
+  // Called with the text whenever it isn't on the server yet, and with null once it is. Says whether
+  // the text could be kept on this device.
+  onDraft: (draft: (Text & { base: string | null }) | null) => boolean;
   delay?: number;
   retryDelays?: readonly number[];
 };
 
-const sameText = (a: Text, b: Text): boolean => a.title === b.title && a.content === b.content;
+export const sameText = (a: Text, b: Text): boolean =>
+  a.title === b.title && a.content === b.content;
 
 export type Autosave = ReturnType<typeof createAutosave>;
 
@@ -51,11 +53,22 @@ export const createAutosave = ({
   let failures = 0;
   let touched = false;
   let stopped = false;
+  let kept = true;
   const listeners = new Set<() => void>();
 
+  const notify = () => listeners.forEach((listener) => listener());
   const setState = (next: SaveState) => {
     state = next;
-    listeners.forEach((listener) => listener());
+    notify();
+  };
+  const keep = () => {
+    const was = kept;
+    kept = onDraft({ ...text, base });
+    if (kept !== was) notify();
+  };
+  const letGo = () => {
+    onDraft(null);
+    kept = true;
   };
   const isBlank = () => base === null && !text.title.trim() && !text.content.trim();
   const isClean = () => sameText(text, savedText);
@@ -68,7 +81,7 @@ export const createAutosave = ({
     if (stopped || isBlank() || state.kind === 'conflict') return;
     if (isClean()) {
       if (state.kind === 'saved') return;
-      onDraft?.(null);
+      letGo();
       setState({ kind: 'saved' });
       return;
     }
@@ -86,10 +99,10 @@ export const createAutosave = ({
       base = result.note.updatedAt;
       savedText = sending;
       if (isClean()) {
-        onDraft?.(null);
+        letGo();
         setState({ kind: 'saved' });
       } else {
-        onDraft?.({ ...text, base });
+        keep();
         setState({ kind: 'waiting' });
         schedule(delay);
       }
@@ -121,17 +134,17 @@ export const createAutosave = ({
       touched = true;
       if (isClean() && !running) {
         clearTimeout(timer);
-        onDraft?.(null);
+        letGo();
         if (state.kind !== 'conflict') setState({ kind: 'saved' });
         return;
       }
       if (isBlank()) {
         clearTimeout(timer);
-        onDraft?.(null);
+        letGo();
         setState({ kind: 'saved' });
         return;
       }
-      onDraft?.({ ...text, base });
+      keep();
       if (state.kind === 'conflict') return;
       // While retrying, keep that rhythm instead of trying on every pause in typing
       if (state.kind === 'retrying') return;
@@ -159,7 +172,7 @@ export const createAutosave = ({
       savedText = { title: theirs.title, content: theirs.content };
       if (keep === 'theirs') {
         text = savedText;
-        onDraft?.(null);
+        letGo();
         setState({ kind: 'saved' });
       } else {
         setState({ kind: 'waiting' });
@@ -175,6 +188,8 @@ export const createAutosave = ({
     text: () => text,
     base: () => base,
     state: () => state,
+    // False while the only copy of some text is the one in this tab
+    isKept: () => kept,
     isClean,
     isBlank,
     // For a notebook that's being closed: nothing is saved from here on

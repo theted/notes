@@ -16,6 +16,7 @@ const setup = (options: { base?: string | null; start?: Text } = {}) => {
   const calls: { text: Text; base: string | null; answer: (r: SaveResult) => Promise<void> }[] = [];
   const states: SaveState['kind'][] = [];
   let draft: unknown = undefined;
+  let hasRoom = true;
   let version = 0;
   const autosave = createAutosave({
     start: options.start ?? start,
@@ -31,7 +32,10 @@ const setup = (options: { base?: string | null; start?: Text } = {}) => {
           },
         });
       }),
-    onDraft: (d) => (draft = d),
+    onDraft: (d) => {
+      draft = d;
+      return hasRoom;
+    },
     delay: 900,
     retryDelays: [2000, 5000],
   });
@@ -40,7 +44,8 @@ const setup = (options: { base?: string | null; start?: Text } = {}) => {
     kind: 'saved',
     note: { ...text, id: 1, updatedAt: `v${++version}` },
   });
-  return { autosave, calls, states, saved, draft: () => draft };
+  const setRoom = (next: boolean) => (hasRoom = next);
+  return { autosave, calls, states, saved, setRoom, draft: () => draft };
 };
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -131,6 +136,22 @@ describe('autosave', () => {
         assert.equal(calls[1].base, 'v9');
       }
     }
+  });
+
+  it('says so when the browser has no room for the text, also while it keeps retrying', async () => {
+    const { autosave, calls, saved, states, setRoom } = setup();
+    autosave.edit({ title: 'T', content: 'a' });
+    mock.timers.tick(900);
+    await calls[0].answer({ kind: 'failed' });
+    assert.equal(autosave.isKept(), true);
+    const told = states.length;
+    setRoom(false);
+    autosave.edit({ title: 'T', content: 'a longer text' });
+    assert.equal(autosave.isKept(), false);
+    assert.equal(states.length, told + 1);
+    mock.timers.tick(2000);
+    await calls[1].answer(saved(calls[1].text));
+    assert.equal(autosave.isKept(), true);
   });
 
   it("doesn't create a note until something is typed", () => {
