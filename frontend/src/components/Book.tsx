@@ -240,14 +240,16 @@ const Book = () => {
     <div
       className={cn(
         'relative flex bg-page text-ink',
-        isAuthed ? 'h-dvh overflow-hidden' : 'min-h-dvh flex-col open:h-dvh open:flex-row',
+        // Clipped, not hidden: focusing something that is sliding in must not scroll the book
+        isAuthed ? 'h-dvh overflow-clip' : 'min-h-dvh flex-col open:h-dvh open:flex-row',
       )}
     >
       <div
         inert={listHidden}
+        data-away={listHidden || undefined}
         className={cn(
           'on-cloth relative z-10 shrink-0 overflow-hidden bg-cloth text-cloth-ink open:border-l-10 open:border-cloth-spine open:transition-[width] open:duration-700 open:ease-[cubic-bezier(0.65,0,0.15,1)]',
-          isAuthed ? cn('open:w-88', pane) : 'open:w-[56%] open:overflow-y-auto',
+          isAuthed ? cn('pane-list open:w-88', pane) : 'open:w-[56%] open:overflow-y-auto',
           listHidden && 'invisible',
         )}
       >
@@ -282,9 +284,10 @@ const Book = () => {
 
       <main
         inert={pageHidden}
+        data-away={pageHidden || undefined}
         className={cn(
           'min-w-0 flex-1 bg-page',
-          isAuthed ? pane : 'open:overflow-y-auto',
+          isAuthed ? cn('pane-page', pane) : 'open:overflow-y-auto',
           pageHidden && 'invisible',
         )}
       >

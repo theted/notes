@@ -1,10 +1,11 @@
-import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, fetchNote, type Note } from '../api';
 import { useNoteActions } from '../hooks/useNoteActions';
 import { useStable } from '../hooks/useStable';
 import { useWriting } from '../hooks/useWriting';
 import { editedAt } from '../lib/dates';
+import { keepWhileLeaving } from '../lib/motion';
 import { cn } from '../lib/utils';
 import ConflictNotice from './ConflictNotice';
 import DeleteDialog from './DeleteDialog';
@@ -102,6 +103,14 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
       document.title = 'Notes';
     };
   }, [title, preview]);
+
+  // On the way back to the list on a phone, what was on the page leaves with it
+  useLayoutEffect(
+    () => () => {
+      if (scroller.current) keepWhileLeaving(scroller.current);
+    },
+    [],
+  );
 
   const askDelete = () => setAskingDelete(true);
   const focus = () => {

@@ -71,6 +71,45 @@
     }
   }
 
+  /* On a phone the list and the note take turns: the note comes in from the right and goes back
+     there, over the list, which gives way a little */
+  @media (width < 56rem) {
+    .pane-list,
+    .pane-page {
+      transition: translate 280ms var(--ease-move);
+    }
+    /* Only on the way out: a pane that is coming in has to be visible at once, or it can't take the
+       focus */
+    :is(.pane-list, .pane-page)[data-away] {
+      transition:
+        translate 280ms var(--ease-move),
+        visibility 280ms;
+    }
+    .pane-page {
+      z-index: 20;
+      box-shadow: -0.5rem 0 1.5rem rgb(0 0 0 / 0.18);
+    }
+    .pane-list[data-away] {
+      translate: -25% 0;
+    }
+    .pane-page[data-away] {
+      translate: calc(100% + 2rem) 0;
+      pointer-events: none;
+    }
+    /* The copy of a page that is sliding out (lib/motion.ts) */
+    [data-leaving] {
+      position: absolute;
+      inset: 0;
+    }
+    :root[data-snap] :is(.pane-list, .pane-page) {
+      transition: none;
+    }
+  }
+  /* A page that came back meanwhile has no use for the copy */
+  :not([data-away]) > [data-leaving] {
+    display: none;
+  }
+
   /* Opens from nothing to its own height, and what's below makes room. Browsers that can't animate
      to `auto` only fade it in. */
   .unfold {
