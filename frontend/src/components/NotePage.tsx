@@ -91,6 +91,15 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
   const goToPlace = useStable((view: HTMLElement, noteId: number) => {
     if (!terms?.length) view.scrollTop = scrollMemory.get(noteId) ?? 0;
   });
+  // An opened note takes the focus. Before it had loaded there was only a placeholder to give it to,
+  // and that one is gone now.
+  useEffect(() => {
+    const active = document.activeElement;
+    // On a phone the tapped row still has it, though the list is out of reach by now
+    if (hasNote && !preview && (active === document.body || active?.closest('[inert]'))) {
+      scroller.current?.focus({ preventScroll: true });
+    }
+  }, [hasNote, preview]);
   useEffect(() => {
     const view = scroller.current;
     if (!view || !hasNote || typeof id !== 'number') return;
