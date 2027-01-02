@@ -54,35 +54,32 @@ const Menu = ({ label, items, footer }: Props) => {
       >
         <MoreIcon />
       </Button>
-      {open && (
-        <div
-          role="menu"
-          aria-label={label}
-          className="absolute top-full right-0 z-30 mt-1 w-64 animate-appear rounded-lg border border-line bg-page p-1.5 shadow-xl"
-        >
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-              className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-[0.9375rem] hover:bg-sunk focus-visible:bg-sunk ${item.danger ? 'text-danger' : ''}`}
-            >
-              {item.label}
-              {item.hint && <span className="text-sm text-soft">{item.hint}</span>}
-            </button>
-          ))}
-          {footer && (
-            <div className="mt-1 border-t border-line px-3 pt-2 pb-1 text-sm text-soft">
-              {footer}
-            </div>
-          )}
-        </div>
-      )}
+      <div
+        data-open={open || undefined}
+        role="menu"
+        aria-label={label}
+        className="pop absolute top-full right-0 z-30 mt-1 w-64 rounded-lg border border-line bg-page p-1.5 shadow-xl"
+      >
+        {items.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            onClick={() => {
+              setOpen(false);
+              item.onSelect();
+            }}
+            className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-[0.9375rem] hover:bg-sunk focus-visible:bg-sunk ${item.danger ? 'text-danger' : ''}`}
+          >
+            {item.label}
+            {item.hint && <span className="text-sm text-soft">{item.hint}</span>}
+          </button>
+        ))}
+        {footer && (
+          <div className="mt-1 border-t border-line px-3 pt-2 pb-1 text-sm text-soft">{footer}</div>
+        )}
+      </div>
     </div>
   );
 };

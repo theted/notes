@@ -3,6 +3,7 @@
 @import '@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css';
 @import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
 @import './styles/note.css';
+@import './styles/motion.css';
 
 /*
  * A notebook: a petrol cloth cover that stays the same, and a page that is paper by day and dark by
@@ -61,6 +62,9 @@
   /* Below this the list and the note take turns; from here on they lie side by side */
   --breakpoint-open: 56rem;
   --breakpoint-wide: 82rem;
+
+  /* Fast away from where it was, gently into place */
+  --ease-move: cubic-bezier(0.22, 1, 0.36, 1);
 
   --animate-appear: appear 180ms ease-out both;
   --animate-settle: settle 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
