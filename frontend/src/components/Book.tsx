@@ -1,28 +1,20 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { Note } from '../api';
 import { useAuth } from '../auth/AuthContext';
+import { useDraftUpkeep } from '../hooks/useDraftUpkeep';
 import { useWide } from '../hooks/useMedia';
 import { useNoteList } from '../hooks/useNoteList';
 import { useShortcuts } from '../hooks/useShortcuts';
+import { useSignOut } from '../hooks/useSignOut';
 import { useStable } from '../hooks/useStable';
 import { useVoiceCycle } from '../hooks/useVoiceCycle';
-import { DRAFT_SETTLED_MS } from '../lib/drafts';
-import {
-  flushAll,
-  hasOwnText,
-  hasUnsaved,
-  hasUnsavedHere,
-  recoverDrafts,
-  saveEverywhere,
-} from '../lib/session';
-import { onTabClosed } from '../lib/tabs';
 import { useTheme } from '../lib/theme';
 import { cn } from '../lib/utils';
-import Button from './Button';
-import Dialog from './Dialog';
-import NoteIndex, { ROW } from './NoteIndex';
+import LeaveDialog from './LeaveDialog';
+import NoteIndex from './NoteIndex';
 import NotePage, { type PageCommands } from './NotePage';
+import { ROW } from './NoteRow';
 import { preloadMarkdown } from './NoteReader';
 import SamplePage from './SamplePage';
 import ShortcutsDialog from './ShortcutsDialog';
@@ -47,7 +39,7 @@ const hasFinePointer = () => window.matchMedia('(pointer: fine)').matches;
  * opens instead of being replaced.
  */
 const Book = () => {
-  const { isAuthed, isNewNotebook, logout } = useAuth();
+  const { isAuthed, isNewNotebook } = useAuth();
   const { pathname, state } = useLocation() as { pathname: string; state: PageState };
   const navigate = useNavigate();
   const show = useToast();
@@ -59,7 +51,6 @@ const Book = () => {
   const list = useNoteList(query, isAuthed);
   const { rows, searching, settled } = list;
   const [helpOpen, setHelpOpen] = useState(false);
-  const [askingLeave, setAskingLeave] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const page = useRef<PageCommands>(null);
 
@@ -194,6 +185,12 @@ const Book = () => {
       void navigate('/', { replace: true });
     }
   });
+  const leaving = useSignOut(list.signedOut, () => {
+    setQuery('');
+    setPointedAt(null);
+  });
+  const { onSignedOut } = leaving;
+  useDraftUpkeep(isAuthed, openId);
   // Writing in the note next to the list opens it
   const onWriting = useStable(() => {
     if (openId === null && typeof shownId === 'number') {
@@ -202,99 +199,16 @@ const Book = () => {
     }
   });
 
-  const signOut = () => {
-    setQuery('');
-    setPointedAt(null);
-    setAskingLeave(false);
-    logout();
-  };
-  const askSignOut = async () => {
-    // Without an answer from the server, what's on this device decides
-    const slow = new Promise<boolean>((resolve) => setTimeout(() => resolve(hasUnsaved()), 5_000));
-    if (await Promise.race([saveEverywhere(), slow])) setAskingLeave(true);
-    else signOut();
-  };
-  const onSignedOut = useStable(() => {
-    if (hasUnsaved()) {
-      setAskingLeave(true);
-      return;
-    }
-    show({ title: 'You were signed out.', description: 'Enter your password again.' });
-    signOut();
-  });
-  useEffect(() => {
-    if (isAuthed && list.signedOut) onSignedOut();
-  }, [isAuthed, list.signedOut, onSignedOut]);
-
-  // Text that closed tabs left behind is saved
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const recover = useStable(async () => {
-    const { saved, differing } = await recoverDrafts();
-    if (saved.length) {
-      show({
-        title: 'Saved text you left on this device:',
-        description: `${saved.map((title) => `“${title}”`).join(', ')}.`,
-      });
-    }
-    // The note that is open shows both versions itself
-    if (openId !== null && hasOwnText(openId)) redraw();
-    const [other] = differing.filter(({ id }) => id !== openId);
-    if (other) {
-      show({
-        title: `“${other.title}” has text on this device that differs from the saved note.`,
-        description: 'Open it to choose.',
-      });
-    }
-  });
   const focusSearch = useStable(() => {
     if (pathname === '/' || pathname === '/login')
       searchRef.current?.focus({ preventScroll: true });
   });
-  useEffect(() => {
-    if (!isAuthed) return;
-    const again = () => void recover();
-    const onShown = () => document.visibilityState === 'visible' && again();
-    again();
-    // Where the browser can't say which tabs are open, fresh drafts have to wait first
-    const timer = window.setTimeout(again, DRAFT_SETTLED_MS + 5_000);
-    const unsubscribe = onTabClosed(again);
-    document.addEventListener('visibilitychange', onShown);
-    window.addEventListener('online', again);
-    return () => {
-      window.clearTimeout(timer);
-      unsubscribe();
-      document.removeEventListener('visibilitychange', onShown);
-      window.removeEventListener('online', again);
-    };
-  }, [isAuthed, recover]);
-
   // Opening the notebook: typing searches right away
   useEffect(() => {
     if (!isAuthed) return;
     preloadMarkdown();
     if (hasFinePointer()) focusSearch();
   }, [isAuthed, focusSearch]);
-
-  // The last chance to save before the tab goes away. While something isn't saved, the browser asks.
-  useEffect(() => {
-    const save = () => void flushAll();
-    const onHidden = () => document.visibilityState === 'hidden' && save();
-    const ask = (e: BeforeUnloadEvent) => {
-      if (!hasUnsavedHere()) return;
-      save();
-      e.preventDefault();
-    };
-    document.addEventListener('visibilitychange', onHidden);
-    window.addEventListener('beforeunload', ask);
-    window.addEventListener('pagehide', save);
-    window.addEventListener('notes:save', save);
-    return () => {
-      document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('beforeunload', ask);
-      window.removeEventListener('pagehide', save);
-      window.removeEventListener('notes:save', save);
-    };
-  }, []);
 
   useShortcuts({
     enabled: isAuthed,
@@ -358,7 +272,7 @@ const Book = () => {
               theme={theme}
               onTheme={setTheme}
               onShortcuts={() => setHelpOpen(true)}
-              onLogout={() => void askSignOut()}
+              onLogout={() => void leaving.askSignOut()}
             />
           </div>
         ) : (
@@ -394,22 +308,7 @@ const Book = () => {
       </main>
 
       <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
-      <Dialog
-        open={askingLeave}
-        onClose={() => setAskingLeave(false)}
-        title="Some of your text isn't saved yet"
-      >
-        <p className="mt-2 text-soft">
-          It hasn't reached the server and is only on this device, here or in another tab. Signing
-          out removes it.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button onClick={() => setAskingLeave(false)}>Stay signed in</Button>
-          <Button look="danger" onClick={signOut}>
-            Sign out and lose it
-          </Button>
-        </div>
-      </Dialog>
+      <LeaveDialog open={leaving.askingLeave} onStay={leaving.stay} onLeave={leaving.signOut} />
     </div>
   );
 };

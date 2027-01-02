@@ -1,21 +1,20 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, fetchNote, reasonFor, type Note } from '../api';
+import { ApiError, fetchNote, type Note } from '../api';
 import { useNoteActions } from '../hooks/useNoteActions';
 import { useStable } from '../hooks/useStable';
 import { useWriting } from '../hooks/useWriting';
 import { editedAt } from '../lib/dates';
 import { cn } from '../lib/utils';
-import Button from './Button';
 import ConflictNotice from './ConflictNotice';
-import Dialog from './Dialog';
+import DeleteDialog from './DeleteDialog';
 import type { MenuItem } from './Menu';
 import NoteBar from './NoteBar';
 import NoteEditor from './NoteEditor';
 import NoteReader from './NoteReader';
+import NoteUnavailable from './NoteUnavailable';
 import RemixNotice from './RemixNotice';
 import RemixPanel from './RemixPanel';
-import { BackIcon } from './icons';
 import { useToast } from './toast';
 
 // What the shortcuts in Book.tsx can ask of the open note
@@ -118,35 +117,7 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
   }));
 
   if (id !== 'new' && !note) {
-    const missing = query.error instanceof ApiError && query.error.status === 404;
-    return (
-      <div ref={scroller} tabIndex={-1} className="h-full p-5 outline-none open:p-14">
-        <Button className="mb-6 -ml-2 open:hidden" onClick={onBack}>
-          <BackIcon /> Notes
-        </Button>
-        {query.isError ? (
-          <div className="sheet mx-auto max-w-[41rem]">
-            <h1 className="text-xl font-bold">
-              {missing ? "This note isn't here" : "Couldn't open this note"}
-            </h1>
-            <p className="mt-2 text-soft">
-              {missing
-                ? 'It may have been deleted, or it belongs to another notebook.'
-                : reasonFor(query.error)}
-            </p>
-            {!missing && (
-              <Button look="solid" className="mt-4" onClick={() => void query.refetch()}>
-                Try again
-              </Button>
-            )}
-          </div>
-        ) : (
-          <p role="status" className="sr-only">
-            Opening the note
-          </p>
-        )}
-      </div>
-    );
+    return <NoteUnavailable ref={scroller} query={query} onBack={onBack} />;
   }
 
   const text = session?.text().content ?? note?.content ?? '';
@@ -246,23 +217,13 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
         ) : null}
       </article>
 
-      <Dialog
+      <DeleteDialog
         open={askingDelete}
+        title={note?.title ?? 'this note'}
+        busy={actions.isRemoving}
         onClose={() => setAskingDelete(false)}
-        title={`Delete “${note?.title ?? 'this note'}”?`}
-      >
-        <p className="mt-2 text-soft">It will be gone for good.</p>
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button onClick={() => setAskingDelete(false)}>Keep it</Button>
-          <Button
-            look="danger"
-            disabled={actions.isRemoving}
-            onClick={() => actions.remove(undefined, { onSettled: () => setAskingDelete(false) })}
-          >
-            Delete note
-          </Button>
-        </div>
-      </Dialog>
+        onDelete={() => actions.remove(undefined, { onSettled: () => setAskingDelete(false) })}
+      />
     </div>
   );
 };
