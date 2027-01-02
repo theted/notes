@@ -113,6 +113,11 @@
   /* The open note's row is a tab of the page: it comes out of the page to the row that was picked,
      and goes back into it from the one that was left */
   @media (width >= 56rem) {
+    /* On its way to another place in the list, the picked row passes over the others */
+    li:has(> .tab[aria-current]) {
+      position: relative;
+      z-index: 1;
+    }
     .tab {
       position: relative;
       isolation: isolate;
