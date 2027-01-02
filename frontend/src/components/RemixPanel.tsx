@@ -41,7 +41,7 @@ const RemixPanel = ({ onPick, onClose }: Props) => {
             <CloseIcon />
           </Button>
         </div>
-        <ul className="mt-3 grid gap-x-4 sm:grid-cols-2">
+        <ul className="mt-3 grid grid-cols-1 gap-x-4 sm:grid-cols-2">
           {personas.map(voiceFor).map((voice, i) => (
             <li key={voice.id}>
               <button
