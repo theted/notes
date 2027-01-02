@@ -50,6 +50,8 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
   const scroller = useRef<HTMLDivElement>(null);
   const [remixOpen, setRemixOpen] = useState(false);
   const [askingDelete, setAskingDelete] = useState(false);
+  // The title has scrolled up behind the bar, which then shows it instead
+  const [pastTitle, setPastTitle] = useState(false);
 
   const query = useQuery({
     queryKey: ['note', id],
@@ -104,7 +106,10 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
     const view = scroller.current;
     if (!view || !hasNote || typeof id !== 'number') return;
     goToPlace(view, id);
-    const remember = () => scrollMemory.set(id, view.scrollTop);
+    const remember = () => {
+      scrollMemory.set(id, view.scrollTop);
+      setPastTitle(view.scrollTop > 88);
+    };
     view.addEventListener('scroll', remember, { passive: true });
     return () => view.removeEventListener('scroll', remember);
   }, [id, hasNote, goToPlace]);
@@ -178,6 +183,7 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
         saveState={writing.saveState}
         kept={writing.kept}
         idle={note && !editing ? editedAt(note.updatedAt) : 'Saves as you type'}
+        title={pastTitle && !editing ? note?.title : undefined}
         text={text}
         menu={menu}
         isRemixing={busyWith !== null}
