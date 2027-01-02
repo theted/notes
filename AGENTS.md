@@ -22,11 +22,13 @@ What the repo looks like, how the parts work together, and what to run before a 
 `frontend/src/`
 
 - `components/Book.tsx` is the shell for every route: the cover (sign-in, or the list) and the page next to it. It never unmounts, so the search and the scroll position survive.
+- `components/NoteIndex.tsx` is the list: `SearchBar`, `NoteRow` and `IndexFooter` are its parts. `hooks/useRowMotion.ts` moves the rows when they change.
 - `components/NotePage.tsx` shows one note. `hooks/useWriting.ts` goes between reading and writing, `hooks/useNoteActions.ts` remixes and deletes.
+- `hooks/useDraftUpkeep.ts` saves what was left behind and what's open when the tab goes away; `hooks/useSignOut.ts` asks before unsaved text is thrown away.
 - `lib/autosave.ts` decides when to save, `lib/session.ts` keeps it going after the page is left, `lib/drafts.ts` keeps unsaved text on the device, and `lib/tabs.ts` says which other tabs are open.
 - `lib/editing.ts` holds the text edits (lists, bold, tasks) as pure functions; `lib/places.ts` maps between rendered text and Markdown.
 - `config/voices.ts`: the remix voices. `config/shortcuts.ts`: what the shortcuts dialog lists.
-- `index.css`: the colours, the type sizes and the look of a rendered note.
+- `index.css`: the colours and the base. `styles/note.css`: type sizes and the look of a rendered note. `styles/motion.css` and `lib/motion.ts`: what moves.
 
 ## Rules that aren't obvious
 
@@ -35,6 +37,7 @@ What the repo looks like, how the parts work together, and what to run before a 
 - **Stored browser data:** `password`, `userId`, `notes-theme`, `notes-rq-cache-v2`, `noteDraft:<id>:<tab>`, `noteCursorStart:<id>` and `noteCursorEnd:<id>`. Signing out clears all but the theme.
 - **Rendering notes:** raw HTML in a note is never rendered (`skipHtml`). `frontend/nginx.conf` sends a Content-Security-Policy without inline scripts, which is why `public/theme.js` is a file. nginx drops inherited headers in any location that has its own `add_header`, so they are repeated.
 - **Light and dark:** use the colour tokens in `index.css`. The theme button sets `data-theme` on `<html>`; setting `color-scheme` from JavaScript doesn't work, because the build turns `light-dark()` into variables.
+- **Motion never delays.** Things are where they belong at once and only look like they're travelling. Nothing moves before the first touch or key. Reduced motion is handled by the rule in `index.css`, and by `prefersStill` for what's animated from JavaScript.
 - **Yellow** marks what was searched for, and nothing else.
 - **Docker:** the images install with `npm ci` from the lockfile in their own folder. Run `npm run lock` after changing dependencies. A new config file in `frontend/` needs its own COPY line in the Dockerfile.
 
