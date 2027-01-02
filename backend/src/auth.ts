@@ -12,9 +12,9 @@ declare module 'express-serve-static-core' {
 }
 
 // Unknown passwords each client may try at once, and then per hour, evenly spread
-export const UNKNOWN_PASSWORDS_PER_HOUR = Number(process.env.UNKNOWN_PASSWORDS_PER_HOUR ?? 10);
+const UNKNOWN_PASSWORDS_PER_HOUR = Number(process.env.UNKNOWN_PASSWORDS_PER_HOUR ?? 10);
 // Only for new notebooks: existing ones keep opening with whatever password they have
-export const MIN_NEW_PASSWORD_LENGTH = 8;
+const MIN_NEW_PASSWORD_LENGTH = 8;
 
 const guesses = createGuessLimit(UNKNOWN_PASSWORDS_PER_HOUR);
 

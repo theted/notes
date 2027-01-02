@@ -14,6 +14,8 @@ type Props = {
   kept: boolean;
   // What the status line says while there's nothing to report
   idle: string;
+  // The note's name, once its heading is out of sight
+  title?: string;
   text: string;
   menu: MenuItem[];
   isRemixing: boolean;
@@ -37,7 +39,8 @@ const lengthOf = (text: string): string => {
 const NoteBar = (props: Props) => (
   <div
     className={cn(
-      'sticky top-0 z-20 -mx-5 flex h-14 items-center gap-1 px-2 open:-mx-14 open:px-14',
+      'sticky top-0 z-20 -mx-5 flex h-14 items-center gap-1 border-b px-2 transition-[border-color] open:-mx-14 open:px-14',
+      props.title === undefined ? 'border-transparent' : 'border-line',
       // While the page is tinted for a remix, the bar lets that through
       !props.isRemixing && 'bg-page/92 backdrop-blur-sm',
     )}
@@ -47,7 +50,14 @@ const NoteBar = (props: Props) => (
     </Button>
     <div className="mx-auto flex w-full max-w-[41rem] min-w-0 items-center gap-1">
       <div className="min-w-0 flex-1">
-        <SaveStatus state={props.saveState} kept={props.kept} idle={props.idle} />
+        {props.title !== undefined && !props.saveState ? (
+          // Only for the eye: the heading is on the page for everyone else
+          <p aria-hidden className="animate-rise truncate font-semibold">
+            {props.title}
+          </p>
+        ) : (
+          <SaveStatus state={props.saveState} kept={props.kept} idle={props.idle} />
+        )}
       </div>
       {props.editing ? (
         <Button look="solid" onClick={props.onDone} title={`${MOD} Space`}>

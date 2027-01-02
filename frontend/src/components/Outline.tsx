@@ -65,7 +65,7 @@ const Outline = ({ headings, scroller }: Props) => {
           <Links headings={headings} current={current} />
         </div>
       </nav>
-      <details className="mt-3 text-[0.9375rem] wide:hidden">
+      <details className="folds mt-3 text-[0.9375rem] wide:hidden">
         <summary className="w-fit rounded-md py-1 text-soft hover:text-ink">Contents</summary>
         <Links headings={headings} />
       </details>

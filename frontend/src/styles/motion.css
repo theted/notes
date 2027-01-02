@@ -1,0 +1,181 @@
+/*
+ * Things that open and close. Each says where it came from: a menu grows out of its button, a dialog
+ * and a message rise to where they sit. Out is quicker than in, and a closing thing takes no clicks.
+ */
+@layer components {
+  .pop,
+  .modal {
+    transition:
+      opacity 140ms ease-out,
+      translate 180ms var(--ease-move),
+      scale 180ms var(--ease-move),
+      overlay 140ms allow-discrete,
+      display 140ms allow-discrete;
+  }
+
+  .pop {
+    transform-origin: top right;
+    &:not([data-open]) {
+      display: none;
+      opacity: 0;
+      scale: 0.94;
+      pointer-events: none;
+    }
+    @starting-style {
+      &[data-open] {
+        opacity: 0;
+        scale: 0.94;
+      }
+    }
+  }
+
+  .modal {
+    &::backdrop {
+      transition:
+        opacity 180ms,
+        overlay 140ms allow-discrete,
+        display 140ms allow-discrete;
+    }
+    &:not([open]),
+    &:not([open])::backdrop {
+      opacity: 0;
+      pointer-events: none;
+    }
+    &:not([open]) {
+      translate: 0 8px;
+      scale: 0.98;
+    }
+    @starting-style {
+      &[open] {
+        opacity: 0;
+        translate: 0 12px;
+        scale: 0.97;
+      }
+      &[open]::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+
+  .toast {
+    transition:
+      opacity 180ms ease-out,
+      translate 240ms var(--ease-move);
+    &[data-leaving] {
+      opacity: 0;
+      translate: 0 8px;
+    }
+    @starting-style {
+      opacity: 0;
+      translate: 0 16px;
+    }
+  }
+
+  /* On a phone the list and the note take turns: the note comes in from the right and goes back
+     there, over the list, which gives way a little */
+  @media (width < 56rem) {
+    .pane-list,
+    .pane-page {
+      transition: translate 280ms var(--ease-move);
+    }
+    /* Only on the way out: a pane that is coming in has to be visible at once, or it can't take the
+       focus */
+    :is(.pane-list, .pane-page)[data-away] {
+      transition:
+        translate 280ms var(--ease-move),
+        visibility 280ms;
+    }
+    .pane-page {
+      z-index: 20;
+      box-shadow: -0.5rem 0 1.5rem rgb(0 0 0 / 0.18);
+    }
+    .pane-list[data-away] {
+      translate: -25% 0;
+    }
+    .pane-page[data-away] {
+      translate: calc(100% + 2rem) 0;
+      pointer-events: none;
+    }
+    /* The copy of a page that is sliding out (lib/motion.ts) */
+    [data-leaving] {
+      position: absolute;
+      inset: 0;
+    }
+    :root[data-snap] :is(.pane-list, .pane-page) {
+      transition: none;
+    }
+  }
+  /* A page that came back meanwhile has no use for the copy */
+  :not([data-away]) > [data-leaving] {
+    display: none;
+  }
+
+  /* The open note's row is a tab of the page: it comes out of the page to the row that was picked,
+     and goes back into it from the one that was left */
+  @media (width >= 56rem) {
+    /* On its way to another place in the list, the picked row passes over the others */
+    li:has(> .tab[aria-current]) {
+      position: relative;
+      z-index: 1;
+    }
+    .tab {
+      position: relative;
+      isolation: isolate;
+      transition: color 180ms ease-out;
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: 0.5rem 0 0 0.5rem;
+        background: var(--page);
+        translate: 100% 0;
+        visibility: hidden;
+        transition:
+          translate 140ms ease-in,
+          visibility 140ms;
+      }
+      &[aria-current] {
+        color: var(--ink);
+        &::before {
+          translate: 0;
+          visibility: visible;
+          /* Showing at once; only leaving waits for the end */
+          transition: translate 220ms var(--ease-move);
+        }
+      }
+      & :is(time, .tab-soft) {
+        transition: color 180ms ease-out;
+      }
+    }
+  }
+
+  /* Opens from nothing to its own height, and what's below makes room. Browsers that can't animate
+     to `auto` only fade it in. */
+  .unfold {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    height: auto;
+    transition:
+      height 240ms var(--ease-move),
+      opacity 200ms ease-out;
+    @starting-style {
+      height: 0;
+      opacity: 0;
+    }
+  }
+
+  details.folds {
+    interpolate-size: allow-keywords;
+    &::details-content {
+      overflow: clip;
+      height: 0;
+      transition:
+        height 220ms var(--ease-move),
+        content-visibility 220ms allow-discrete;
+    }
+    &[open]::details-content {
+      height: auto;
+    }
+  }
+}

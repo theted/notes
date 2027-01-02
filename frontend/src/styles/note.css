@@ -1,0 +1,220 @@
+/* How a note looks: its measure, the rendered Markdown, task boxes and code colours */
+@layer components {
+  /* The page's one measure and type size, shared by reading and writing so that switching between
+     the two leaves the text where it is */
+  .sheet {
+    font-size: 1.0625rem;
+    line-height: 1.75rem;
+  }
+  @media (width >= 56rem) {
+    .sheet {
+      font-size: 1.125rem;
+      line-height: 1.875rem;
+    }
+  }
+
+  .prose {
+    overflow-wrap: anywhere;
+  }
+  .prose :is(p, ul, ol, blockquote, hr) {
+    margin-top: 1lh;
+  }
+  .prose div:is(.code, .table) {
+    margin-top: 1lh;
+  }
+  .prose :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 1.6em;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+    /* Clear of the bar at the top when the outline jumps here */
+    scroll-margin-top: 5rem;
+  }
+  .prose :is(h1, h2, h3, h4, h5, h6) + :is(*, .code, .table) {
+    margin-top: 0.4lh;
+  }
+  .prose > :first-child:first-child {
+    margin-top: 0;
+  }
+  .prose h1 {
+    font-size: 1.5em;
+  }
+  .prose h2 {
+    font-size: 1.28em;
+  }
+  .prose h3 {
+    font-size: 1.1em;
+  }
+  .prose :is(h4, h5, h6) {
+    font-size: 1em;
+  }
+  .prose :is(ul, ol) {
+    padding-left: 1.4em;
+  }
+  .prose ul {
+    list-style: disc;
+  }
+  .prose ol {
+    list-style: decimal;
+  }
+  .prose li::marker {
+    color: var(--ink-soft);
+  }
+  .prose li + li {
+    margin-top: 0.2lh;
+  }
+  .prose li > :is(ul, ol, p) {
+    margin-top: 0.2lh;
+  }
+  .prose .task-list-item {
+    transition: color 200ms;
+    list-style: none;
+    margin-left: -1.4em;
+    padding-left: 1.75em;
+    position: relative;
+  }
+  .prose .task-list-item:has(> input:checked, > p > input:checked) {
+    color: var(--ink-soft);
+  }
+  .prose a {
+    color: var(--petrol);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+  .prose a:hover {
+    text-decoration-thickness: 2px;
+  }
+  .prose strong {
+    font-weight: 700;
+  }
+  .prose blockquote {
+    padding-left: 1em;
+    border-left: 3px solid var(--line);
+    color: var(--ink-soft);
+  }
+  .prose hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .prose code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+  .prose :not(pre) > code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: var(--page-sunk);
+  }
+  .prose pre {
+    margin: 0;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+    line-height: 1.6;
+  }
+  .prose table {
+    margin: 0;
+    border-collapse: collapse;
+    font-size: 0.94em;
+  }
+  .prose :is(th, td) {
+    padding: 0.4em 1.4em 0.4em 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  .prose th {
+    font-weight: 700;
+  }
+  .prose img {
+    max-width: 100%;
+    border-radius: 6px;
+  }
+
+  .task-box {
+    appearance: none;
+    position: absolute;
+    left: 0;
+    top: calc((1lh - 1.15em) / 2);
+    width: 1.15em;
+    height: 1.15em;
+    border: 1.5px solid var(--ink-soft);
+    border-radius: 4px;
+    cursor: pointer;
+    /* A thumb's worth of target around a small box */
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -0.6em;
+    }
+    &:hover {
+      border-color: var(--petrol);
+    }
+    transition:
+      background-color 140ms,
+      border-color 140ms;
+    &:checked {
+      border-color: var(--petrol);
+      background: var(--petrol);
+    }
+    /* The tick, in the page's own colour. It lands with a small overshoot, like a pen's. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--page);
+      clip-path: polygon(16% 53%, 27% 41%, 42% 56%, 72% 22%, 85% 32%, 43% 80%);
+      scale: 0;
+      transition: scale 120ms ease-in;
+    }
+    &:checked::after {
+      scale: 1;
+      transition: scale 220ms cubic-bezier(0.3, 1.6, 0.5, 1);
+    }
+  }
+
+  /* Code colours, after highlight.js class names; quiet, and one set for both pages */
+  .hljs-comment,
+  .hljs-quote,
+  .hljs-meta {
+    color: var(--ink-soft);
+    font-style: italic;
+  }
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-literal,
+  .hljs-built_in,
+  .hljs-section,
+  .hljs-name {
+    color: light-dark(#0b6070, #7fd0dc);
+  }
+  .hljs-string,
+  .hljs-regexp,
+  .hljs-addition,
+  .hljs-attribute,
+  .hljs-symbol {
+    color: light-dark(#3d6416, #b5d68a);
+  }
+  .hljs-number,
+  .hljs-type,
+  .hljs-attr,
+  .hljs-variable,
+  .hljs-template-variable,
+  .hljs-title.class_ {
+    color: light-dark(#8a4708, #ecb983);
+  }
+  .hljs-title,
+  .hljs-title.function_ {
+    color: light-dark(#6b3a87, #d3b1ea);
+  }
+  .hljs-deletion {
+    color: var(--danger);
+  }
+  .hljs-emphasis {
+    font-style: italic;
+  }
+  .hljs-strong {
+    font-weight: 700;
+  }
+}

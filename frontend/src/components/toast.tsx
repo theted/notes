@@ -1,6 +1,9 @@
 import React from 'react';
 
-type Toast = { id: number; title: string; description?: string; duration: number };
+type Toast = { id: number; title: string; description?: string; leaving?: boolean };
+// How long a message takes to leave; matches .toast in styles/motion.css
+const LEAVE_MS = 200;
+
 type Show = (toast: { title: string; description?: string; duration?: number }) => void;
 
 const ToastContext = React.createContext<Show | null>(null);
@@ -14,8 +17,15 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     // Long enough to read: a second and a half, plus the length of the text
     const words = `${toast.title} ${toast.description ?? ''}`.split(' ').length;
     const duration = toast.duration ?? 1500 + words * 300;
-    setToasts((all) => [...all.slice(-2), { ...toast, id, duration }]);
-    window.setTimeout(() => setToasts((all) => all.filter((t) => t.id !== id)), duration);
+    setToasts((all) => [...all.slice(-2), { ...toast, id }]);
+    window.setTimeout(
+      () => setToasts((all) => all.map((t) => (t.id === id ? { ...t, leaving: true } : t))),
+      duration,
+    );
+    window.setTimeout(
+      () => setToasts((all) => all.filter((t) => t.id !== id)),
+      duration + LEAVE_MS,
+    );
   }, []);
 
   return (
@@ -28,7 +38,8 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="max-w-md animate-appear rounded-lg bg-cloth-spine px-4 py-3 text-[0.9375rem] text-cloth-ink shadow-xl"
+            data-leaving={t.leaving || undefined}
+            className="toast max-w-md rounded-lg bg-cloth-spine px-4 py-3 text-[0.9375rem] text-cloth-ink shadow-xl"
           >
             <span className="font-semibold">{t.title}</span>
             {t.description && <span className="text-cloth-soft"> {t.description}</span>}

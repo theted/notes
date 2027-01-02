@@ -13,7 +13,7 @@ const month = new Intl.DateTimeFormat('en', { month: 'long' });
 const full = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 // The heading a note is listed under
-export const groupLabel = (iso: string, now = new Date()): string => {
+const groupLabel = (iso: string, now = new Date()): string => {
   const d = new Date(iso);
   const days = daysAgo(d, now);
   if (days <= 0) return 'Today';
@@ -41,7 +41,7 @@ export const editedAt = (iso: string, now = new Date()): string => {
   return `Edited ${(d.getFullYear() === now.getFullYear() ? dayMonth : full).format(d)}`;
 };
 
-export type NoteGroup = { label: string; notes: NoteListItem[] };
+type NoteGroup = { label: string; notes: NoteListItem[] };
 
 export const groupByDate = (notes: NoteListItem[], now = new Date()): NoteGroup[] => {
   const groups: NoteGroup[] = [];

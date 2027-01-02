@@ -103,7 +103,7 @@ export const VOICES: readonly Voice[] = [
   },
 ];
 
-export const PLAIN = VOICES[0];
+const PLAIN = VOICES[0];
 
 // A persona the backend knows but this list doesn't still gets a place in the list, in plain ink
 export const voiceFor = (id: string): Voice =>

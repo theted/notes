@@ -1,21 +1,21 @@
-import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, fetchNote, reasonFor, type Note } from '../api';
+import { ApiError, fetchNote, type Note } from '../api';
 import { useNoteActions } from '../hooks/useNoteActions';
 import { useStable } from '../hooks/useStable';
 import { useWriting } from '../hooks/useWriting';
 import { editedAt } from '../lib/dates';
+import { hasActed, keepWhileLeaving } from '../lib/motion';
 import { cn } from '../lib/utils';
-import Button from './Button';
 import ConflictNotice from './ConflictNotice';
-import Dialog from './Dialog';
+import DeleteDialog from './DeleteDialog';
 import type { MenuItem } from './Menu';
 import NoteBar from './NoteBar';
 import NoteEditor from './NoteEditor';
 import NoteReader from './NoteReader';
+import NoteUnavailable from './NoteUnavailable';
 import RemixNotice from './RemixNotice';
 import RemixPanel from './RemixPanel';
-import { BackIcon } from './icons';
 import { useToast } from './toast';
 
 // What the shortcuts in Book.tsx can ask of the open note
@@ -50,6 +50,8 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
   const scroller = useRef<HTMLDivElement>(null);
   const [remixOpen, setRemixOpen] = useState(false);
   const [askingDelete, setAskingDelete] = useState(false);
+  // The title has scrolled up behind the bar, which then shows it instead
+  const [pastTitle, setPastTitle] = useState(false);
 
   const query = useQuery({
     queryKey: ['note', id],
@@ -73,6 +75,10 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
     onNothing: onBack,
   });
   const { session, editing } = writing;
+  // Set while rendering, so that the text coming back is already known to be a switch
+  const [hasEdited, setHasEdited] = useState(false);
+  if (editing && !hasEdited) setHasEdited(true);
+  const [arrives] = useState(hasActed);
 
   const actions = useNoteActions(id, {
     flush: () => session?.flush(),
@@ -87,11 +93,23 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
   const goToPlace = useStable((view: HTMLElement, noteId: number) => {
     if (!terms?.length) view.scrollTop = scrollMemory.get(noteId) ?? 0;
   });
+  // An opened note takes the focus. Before it had loaded there was only a placeholder to give it to,
+  // and that one is gone now.
+  useEffect(() => {
+    const active = document.activeElement;
+    // On a phone the tapped row still has it, though the list is out of reach by now
+    if (hasNote && !preview && (active === document.body || active?.closest('[inert]'))) {
+      scroller.current?.focus({ preventScroll: true });
+    }
+  }, [hasNote, preview]);
   useEffect(() => {
     const view = scroller.current;
     if (!view || !hasNote || typeof id !== 'number') return;
     goToPlace(view, id);
-    const remember = () => scrollMemory.set(id, view.scrollTop);
+    const remember = () => {
+      scrollMemory.set(id, view.scrollTop);
+      setPastTitle(view.scrollTop > 88);
+    };
     view.addEventListener('scroll', remember, { passive: true });
     return () => view.removeEventListener('scroll', remember);
   }, [id, hasNote, goToPlace]);
@@ -103,6 +121,14 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
       document.title = 'Notes';
     };
   }, [title, preview]);
+
+  // On the way back to the list on a phone, what was on the page leaves with it
+  useLayoutEffect(
+    () => () => {
+      if (scroller.current) keepWhileLeaving(scroller.current);
+    },
+    [],
+  );
 
   const askDelete = () => setAskingDelete(true);
   const focus = () => {
@@ -118,35 +144,7 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
   }));
 
   if (id !== 'new' && !note) {
-    const missing = query.error instanceof ApiError && query.error.status === 404;
-    return (
-      <div ref={scroller} tabIndex={-1} className="h-full p-5 outline-none open:p-14">
-        <Button className="mb-6 -ml-2 open:hidden" onClick={onBack}>
-          <BackIcon /> Notes
-        </Button>
-        {query.isError ? (
-          <div className="sheet mx-auto max-w-[41rem]">
-            <h1 className="text-xl font-bold">
-              {missing ? "This note isn't here" : "Couldn't open this note"}
-            </h1>
-            <p className="mt-2 text-soft">
-              {missing
-                ? 'It may have been deleted, or it belongs to another notebook.'
-                : reasonFor(query.error)}
-            </p>
-            {!missing && (
-              <Button look="solid" className="mt-4" onClick={() => void query.refetch()}>
-                Try again
-              </Button>
-            )}
-          </div>
-        ) : (
-          <p role="status" className="sr-only">
-            Opening the note
-          </p>
-        )}
-      </div>
-    );
+    return <NoteUnavailable ref={scroller} query={query} onBack={onBack} />;
   }
 
   const text = session?.text().content ?? note?.content ?? '';
@@ -185,6 +183,7 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
         saveState={writing.saveState}
         kept={writing.kept}
         idle={note && !editing ? editedAt(note.updatedAt) : 'Saves as you type'}
+        title={pastTitle && !editing ? note?.title : undefined}
         text={text}
         menu={menu}
         isRemixing={busyWith !== null}
@@ -195,7 +194,13 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
         onBack={onBack}
       />
 
-      <article className="relative mx-auto max-w-[41rem] pt-4 pb-24 open:pt-8">
+      {/* On a phone the whole page slides in instead */}
+      <article
+        className={cn(
+          'relative mx-auto max-w-[41rem] pt-4 pb-24 open:pt-8',
+          arrives && 'open:animate-rise',
+        )}
+      >
         {writing.conflict && (
           <ConflictNotice theirs={writing.conflict} kept={writing.kept} onKeep={writing.keep} />
         )}
@@ -218,13 +223,15 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
           />
         )}
         {editing && session ? (
-          <NoteEditor
-            session={session}
-            noteId={typeof id === 'number' ? id : null}
-            start={writing.start}
-            scroller={scroller}
-            version={writing.version}
-          />
+          <div className={cn(hasActed() && 'animate-swap')}>
+            <NoteEditor
+              session={session}
+              noteId={typeof id === 'number' ? id : null}
+              start={writing.start}
+              scroller={scroller}
+              version={writing.version}
+            />
+          </div>
         ) : note ? (
           <div
             // A remix or a swap comes into focus as a new text; an edit is simply there
@@ -232,7 +239,7 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
             className={cn(
               'transition-[opacity,filter] duration-500',
               busyWith && 'opacity-45 blur-[2px]',
-              remixed && 'animate-settle',
+              remixed ? 'animate-settle' : hasEdited && 'animate-swap',
             )}
           >
             <NoteReader
@@ -246,23 +253,13 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
         ) : null}
       </article>
 
-      <Dialog
+      <DeleteDialog
         open={askingDelete}
+        title={note?.title ?? 'this note'}
+        busy={actions.isRemoving}
         onClose={() => setAskingDelete(false)}
-        title={`Delete “${note?.title ?? 'this note'}”?`}
-      >
-        <p className="mt-2 text-soft">It will be gone for good.</p>
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button onClick={() => setAskingDelete(false)}>Keep it</Button>
-          <Button
-            look="danger"
-            disabled={actions.isRemoving}
-            onClick={() => actions.remove(undefined, { onSettled: () => setAskingDelete(false) })}
-          >
-            Delete note
-          </Button>
-        </div>
-      </Dialog>
+        onDelete={() => actions.remove(undefined, { onSettled: () => setAskingDelete(false) })}
+      />
     </div>
   );
 };
