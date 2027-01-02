@@ -3,6 +3,13 @@
 export const prefersStill = (): boolean =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Whether anyone has touched or typed yet: what is there on arrival doesn't move
+let acted = false;
+export const hasActed = (): boolean => acted;
+for (const type of ['pointerdown', 'keydown']) {
+  window.addEventListener(type, () => (acted = true), { capture: true, once: true });
+}
+
 // When the note gives way to the list on a phone, React takes it off the page at once. A copy of it,
 // scrolled the same, rides along as the page slides out; there is no copy if the page stays.
 export const keepWhileLeaving = (view: HTMLElement): void => {

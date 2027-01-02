@@ -34,10 +34,8 @@ const NoteRow = memo(({ note, active, searching, fromList, onFocusRow }: RowProp
       onFocus={() => onFocusRow(note.id)}
       // The open note is a tab: the page's own colour, reaching over to it
       className={cn(
-        'block rounded-lg px-3.5 py-2.5 -outline-offset-2 open:rounded-r-none',
-        active
-          ? 'open:bg-page open:text-ink open:focus-visible:outline-petrol!'
-          : 'hover:bg-white/8',
+        'tab block rounded-lg px-3.5 py-2.5 -outline-offset-2 open:rounded-r-none',
+        active ? 'open:focus-visible:outline-petrol!' : 'hover:bg-white/8',
       )}
     >
       <span className="flex items-baseline gap-3">
@@ -56,7 +54,7 @@ const NoteRow = memo(({ note, active, searching, fromList, onFocusRow }: RowProp
       </span>
       <span
         className={cn(
-          'mt-0.5 text-[0.9375rem] leading-snug',
+          'tab-soft mt-0.5 text-[0.9375rem] leading-snug',
           searching ? 'line-clamp-2' : 'block truncate',
           active ? 'text-cloth-soft open:text-soft' : 'text-cloth-soft',
         )}

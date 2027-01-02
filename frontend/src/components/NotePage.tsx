@@ -5,7 +5,7 @@ import { useNoteActions } from '../hooks/useNoteActions';
 import { useStable } from '../hooks/useStable';
 import { useWriting } from '../hooks/useWriting';
 import { editedAt } from '../lib/dates';
-import { keepWhileLeaving } from '../lib/motion';
+import { hasActed, keepWhileLeaving } from '../lib/motion';
 import { cn } from '../lib/utils';
 import ConflictNotice from './ConflictNotice';
 import DeleteDialog from './DeleteDialog';
@@ -73,6 +73,10 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
     onNothing: onBack,
   });
   const { session, editing } = writing;
+  // Set while rendering, so that the text coming back is already known to be a switch
+  const [hasEdited, setHasEdited] = useState(false);
+  if (editing && !hasEdited) setHasEdited(true);
+  const [arrives] = useState(hasActed);
 
   const actions = useNoteActions(id, {
     flush: () => session?.flush(),
@@ -175,7 +179,13 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
         onBack={onBack}
       />
 
-      <article className="relative mx-auto max-w-[41rem] pt-4 pb-24 open:pt-8">
+      {/* On a phone the whole page slides in instead */}
+      <article
+        className={cn(
+          'relative mx-auto max-w-[41rem] pt-4 pb-24 open:pt-8',
+          arrives && 'open:animate-rise',
+        )}
+      >
         {writing.conflict && (
           <ConflictNotice theirs={writing.conflict} kept={writing.kept} onKeep={writing.keep} />
         )}
@@ -198,13 +208,15 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
           />
         )}
         {editing && session ? (
-          <NoteEditor
-            session={session}
-            noteId={typeof id === 'number' ? id : null}
-            start={writing.start}
-            scroller={scroller}
-            version={writing.version}
-          />
+          <div className={cn(hasActed() && 'animate-swap')}>
+            <NoteEditor
+              session={session}
+              noteId={typeof id === 'number' ? id : null}
+              start={writing.start}
+              scroller={scroller}
+              version={writing.version}
+            />
+          </div>
         ) : note ? (
           <div
             // A remix or a swap comes into focus as a new text; an edit is simply there
@@ -212,7 +224,7 @@ const NotePage = ({ id, preview, newTitle, terms, ref, onBack, ...on }: Props) =
             className={cn(
               'transition-[opacity,filter] duration-500',
               busyWith && 'opacity-45 blur-[2px]',
-              remixed && 'animate-settle',
+              remixed ? 'animate-settle' : hasEdited && 'animate-swap',
             )}
           >
             <NoteReader

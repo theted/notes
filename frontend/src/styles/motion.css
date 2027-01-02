@@ -110,6 +110,41 @@
     display: none;
   }
 
+  /* The open note's row is a tab of the page: it comes out of the page to the row that was picked,
+     and goes back into it from the one that was left */
+  @media (width >= 56rem) {
+    .tab {
+      position: relative;
+      isolation: isolate;
+      transition: color 180ms ease-out;
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: 0.5rem 0 0 0.5rem;
+        background: var(--page);
+        translate: 100% 0;
+        visibility: hidden;
+        transition:
+          translate 140ms ease-in,
+          visibility 140ms;
+      }
+      &[aria-current] {
+        color: var(--ink);
+        &::before {
+          translate: 0;
+          visibility: visible;
+          /* Showing at once; only leaving waits for the end */
+          transition: translate 220ms var(--ease-move);
+        }
+      }
+      & :is(time, .tab-soft) {
+        transition: color 180ms ease-out;
+      }
+    }
+  }
+
   /* Opens from nothing to its own height, and what's below makes room. Browsers that can't animate
      to `auto` only fade it in. */
   .unfold {

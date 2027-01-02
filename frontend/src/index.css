@@ -66,6 +66,8 @@
   /* Fast away from where it was, gently into place */
   --ease-move: cubic-bezier(0.22, 1, 0.36, 1);
 
+  --animate-rise: rise 220ms var(--ease-move) backwards;
+  --animate-swap: swap 160ms ease-out backwards;
   --animate-appear: appear 180ms ease-out both;
   --animate-settle: settle 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -73,6 +75,20 @@
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+
+/* The same text in another form, in the same place: never gone altogether */
+@keyframes swap {
+  from {
+    opacity: 0.3;
   }
 }
 
