@@ -4,6 +4,9 @@ import { prefersStill } from '../lib/motion';
 type Place = { el: HTMLElement; top: number };
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+// With more rows than this, narrowing a search moves them at once: a moving row costs a restyle of
+// the list on every frame, and the typing comes first
+const CROWDED = 150;
 
 // Lets the list show what happened to it: a row glides to its new place, a new one slides in, and a
 // deleted one slides out. Everything marked `data-motion` inside `box` takes part. The rows are where
@@ -38,6 +41,7 @@ export const useRowMotion = (
 
     const still = prefersStill();
     const filtering = searching || before.searching;
+    if (filtering && Math.max(places.size, before.places.size) > CROWDED) return;
     const inView = (top: number) =>
       top > root.scrollTop - 100 && top < root.scrollTop + root.clientHeight;
 
