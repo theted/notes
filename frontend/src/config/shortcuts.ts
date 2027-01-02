@@ -1,7 +1,7 @@
 export const MOD = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl';
 
-export type Shortcut = { keys: string[]; does: string };
-export type ShortcutGroup = { title: string; shortcuts: Shortcut[] };
+type Shortcut = { keys: string[]; does: string };
+type ShortcutGroup = { title: string; shortcuts: Shortcut[] };
 
 // What the shortcuts dialog shows. The handling is in components/Book.tsx (everywhere),
 // NoteIndex.tsx (the list) and NoteEditor.tsx (while writing); keep README.md in step.

@@ -1,6 +1,6 @@
 // Finding the words a search matched, to put the highlighter on them. Folding is the same as the
 // server's (backend/src/text.ts): lower case, no accents, and every position stays where it was.
-export const fold = (text: string): string =>
+const fold = (text: string): string =>
   text
     .replace(/[\u0080-\uffff]/g, (char) => {
       const base = char.normalize('NFD')[0].toLowerCase();
@@ -8,7 +8,7 @@ export const fold = (text: string): string =>
     })
     .toLowerCase();
 
-export type Span = { start: number; end: number };
+type Span = { start: number; end: number };
 
 const MAX_SPANS = 500;
 
@@ -34,7 +34,7 @@ export const findSpans = (text: string, terms: readonly string[]): Span[] => {
   return merged;
 };
 
-export type Piece = { text: string; marked: boolean };
+type Piece = { text: string; marked: boolean };
 
 export const splitMarks = (text: string, terms: readonly string[]): Piece[] => {
   const pieces: Piece[] = [];

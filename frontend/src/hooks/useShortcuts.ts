@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useStable } from './useStable';
 
-export type ShortcutTargets = {
+type ShortcutTargets = {
   enabled: boolean;
   // A note is open, not just previewed next to the list
   onNote: boolean;

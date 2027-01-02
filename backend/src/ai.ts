@@ -165,7 +165,7 @@ export const probeOpenAI = async (): Promise<{
 
 // /api/ai/health spends OpenAI credit, so one probe result (even a failure) is reused for a while
 // and concurrent callers share the call in flight.
-export const PROBE_CACHE_MS = Number(process.env.AI_HEALTH_CACHE_MS ?? 5 * 60 * 1000);
+const PROBE_CACHE_MS = Number(process.env.AI_HEALTH_CACHE_MS ?? 5 * 60 * 1000);
 
 type ProbeResult = Awaited<ReturnType<typeof probeOpenAI>>;
 

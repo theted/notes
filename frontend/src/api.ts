@@ -60,7 +60,7 @@ const assertOk = async (res: Response, message: string): Promise<void> => {
   throw new ApiError(message, res.status, body.message);
 };
 
-export type Session = { userId: number; isNew: boolean };
+type Session = { userId: number; isNew: boolean };
 
 export const signIn = async (attempt: string): Promise<Session> => {
   const res = await fetch(`${BASE}/auth`, { headers: { 'X-Password': attempt } });
@@ -154,7 +154,7 @@ export const deleteNote = async (id: number): Promise<void> => {
 export class RemixLimitError extends Error {}
 
 // `remaining`: remixes left today for this notebook and connection, whichever is lower
-export type RemixResult = { note: Note; remaining: number | null };
+type RemixResult = { note: Note; remaining: number | null };
 
 export const remixNote = async (id: number, persona: string): Promise<RemixResult> => {
   const res = await fetch(`${BASE}/notes/${id}/remix`, {

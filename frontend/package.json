@@ -24,6 +24,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query-devtools": "^5.108.11",
+    "@types/hast": "^3.0.5",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",

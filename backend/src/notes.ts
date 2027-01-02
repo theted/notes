@@ -5,10 +5,10 @@ import { HttpError } from './errors.js';
 import { rankNotes, type SearchHit } from './search.js';
 import { nowIso, toIso } from './time.js';
 
-export const TITLE_MAX_CHARS = 500;
+const TITLE_MAX_CHARS = 500;
 // The most a notebook can hold. Far more than a person types: 20 MB is some 3,000 pages of plain text.
 export const NOTEBOOK_MAX_CHARS = 20_000_000;
-export const NOTEBOOK_MAX_NOTES = 5_000;
+const NOTEBOOK_MAX_NOTES = 5_000;
 
 // Throws if a notebook has no room for this much more text
 const assertRoom = async (userId: number, added: number, addedNotes = 0) => {
@@ -98,7 +98,7 @@ export const createNote = async (
 };
 
 // The note changed since the text being saved was read; `current` is what it holds now
-export type Conflict = { conflict: true; current: Note };
+type Conflict = { conflict: true; current: Note };
 
 // Writes only if the row still is what was read, so nothing saved in between gets lost
 const writeIfUnchanged = async (
