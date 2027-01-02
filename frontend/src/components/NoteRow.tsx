@@ -24,7 +24,7 @@ type RowProps = {
 };
 
 const NoteRow = memo(({ note, active, searching, fromList, onFocusRow }: RowProps) => (
-  <li>
+  <li data-motion={note.id}>
     <Link
       to={`/notes/${note.id}`}
       state={{ fromList }}

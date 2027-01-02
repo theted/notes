@@ -268,6 +268,7 @@ const Book = () => {
               isNewNotebook={isNewNotebook}
               activeId={typeof shownId === 'number' ? shownId : null}
               fromList={openId === null}
+              hidden={listHidden}
               onFocusRow={setPointedAt}
               onOpenFirst={openFirst}
               onNew={newNote}

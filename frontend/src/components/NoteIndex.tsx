@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type { NoteListItem } from '../api';
+import { useRowMotion } from '../hooks/useRowMotion';
 import { groupByDate } from '../lib/dates';
 import type { Theme } from '../lib/theme';
 import Button from './Button';
@@ -22,6 +23,8 @@ type Props = {
   activeId: number | null;
   // The list is what's open, not a note
   fromList: boolean;
+  // Behind the open note, on a phone
+  hidden: boolean;
   onFocusRow: (id: number) => void;
   onOpenFirst: () => void;
   onNew: (title?: string) => void;
@@ -35,6 +38,12 @@ const NoteIndex = (props: Props) => {
   const { query, notes, searching, settled, activeId, count } = props;
   const title = query.trim();
   const nothingFound = searching && settled && notes.length === 0;
+  const nav = useRef<HTMLElement>(null);
+  const groups = searching ? [] : groupByDate(notes);
+  const order = searching
+    ? notes.map((note) => note.id).join()
+    : groups.map((group) => `${group.label}:${group.notes.map((note) => note.id).join()}`).join();
+  useRowMotion(nav, order, { searching, hidden: props.hidden });
 
   // Arrow keys move between the notes; past the first one is the search
   const onListKeyDown = (e: React.KeyboardEvent) => {
@@ -78,9 +87,10 @@ const NoteIndex = (props: Props) => {
       />
 
       <nav
+        ref={nav}
         aria-label="Notes"
         onKeyDown={onListKeyDown}
-        className="min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto overscroll-contain px-2 pb-6 open:pr-0 open:pl-2"
+        className="relative min-h-0 flex-1 [scrollbar-width:none] overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-6 open:pr-0 open:pl-2"
       >
         {props.isNewNotebook && count === 0 && (
           <div className="mx-2 mt-2 mr-3 rounded-lg bg-cloth-deep p-4 text-[0.9375rem] leading-normal">
@@ -141,9 +151,11 @@ const NoteIndex = (props: Props) => {
             </Button>
           </div>
         ) : (
-          groupByDate(notes).map((group) => (
+          groups.map((group) => (
             <section key={group.label} aria-label={group.label}>
-              <h2 className="px-3.5 pt-4 pb-1 text-sm text-cloth-soft">{group.label}</h2>
+              <h2 data-motion={group.label} className="px-3.5 pt-4 pb-1 text-sm text-cloth-soft">
+                {group.label}
+              </h2>
               {rows(group.notes)}
             </section>
           ))
